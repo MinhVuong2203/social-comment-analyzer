@@ -17,3 +17,7 @@ testcases_tu_api.tsv
 testing/*.tsv
 testing/Test_viewpoint_updated.xlsx
 testing/e2e-selenium/target/
+
+# JMeter / performance test
+jmeter.log
+testing/performance/results/
