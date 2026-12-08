@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="SCA 04 - Analysis end-to-end">
+      <stringProp name="TestPlan.comments">Chay: jmeter -n -t 04-analysis-e2e.jmx -l ket-qua.jtl -e -o thu-muc-bao-cao -Jthreads=2 -Jrampup=20 -Jduration=120</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <Arguments guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="BACKEND_HOST" elementType="Argument">
+            <stringProp name="Argument.name">BACKEND_HOST</stringProp>
+            <stringProp name="Argument.value">${__P(backend_host,localhost)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+          <elementProp name="BACKEND_PORT" elementType="Argument">
+            <stringProp name="Argument.name">BACKEND_PORT</stringProp>
+            <stringProp name="Argument.value">${__P(backend_port,8080)}</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </Arguments>
+      <hashTree/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Phan tich qua backend (JMeter -&gt; backend -&gt; AI)" enabled="true">
+        <stringProp name="TestPlan.comments">Duong di tron ven. So sanh voi 03 de biet backend them bao nhieu do tre.</stringProp>
+        <stringProp name="ThreadGroup.num_threads">${__P(threads,2)}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${__P(rampup,20)}</stringProp>
+        <stringProp name="ThreadGroup.duration">${__P(duration,120)}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.scheduler">true</boolProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
+          <intProp name="LoopController.loops">-1</intProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="CSV - binh luan mau (UTF-8)" enabled="true">
+          <stringProp name="delimiter">|</stringProp>
+          <stringProp name="fileEncoding">UTF-8</stringProp>
+          <stringProp name="filename">data/comments.csv</stringProp>
+          <boolProp name="ignoreFirstLine">false</boolProp>
+          <boolProp name="quotedData">false</boolProp>
+          <boolProp name="recycle">true</boolProp>
+          <stringProp name="shareMode">shareMode.all</stringProp>
+          <boolProp name="stopThread">false</boolProp>
+          <stringProp name="variableNames">text</stringProp>
+        </CSVDataSet>
+        <hashTree/>
+        <CookieManager guiclass="CookiePanel" testclass="CookieManager" testname="HTTP Cookie Manager" enabled="true">
+          <collectionProp name="CookieManager.cookies"/>
+          <boolProp name="CookieManager.clearEachIteration">false</boolProp>
+          <boolProp name="CookieManager.controlledByThreadGroup">false</boolProp>
+        </CookieManager>
+        <hashTree/>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP Header Manager" enabled="true">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Content-Type</stringProp>
+              <stringProp name="Header.value">application/json; charset=UTF-8</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <ResponseAssertion guiclass="AssertionGui" testclass="ResponseAssertion" testname="Response Assertion - ma 200" enabled="true">
+          <collectionProp name="Asserion.test_strings">
+            <stringProp name="49586">200</stringProp>
+          </collectionProp>
+          <stringProp name="Assertion.custom_message"></stringProp>
+          <stringProp name="Assertion.test_field">Assertion.response_code</stringProp>
+          <boolProp name="Assertion.assume_success">false</boolProp>
+          <intProp name="Assertion.test_type">8</intProp>
+        </ResponseAssertion>
+        <hashTree/>
+        <ConstantTimer guiclass="ConstantTimerGui" testclass="ConstantTimer" testname="Think time (ms)" enabled="true">
+          <stringProp name="ConstantTimer.delay">${__P(think,1000)}</stringProp>
+        </ConstantTimer>
+        <hashTree/>
+        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree (bat khi debug, TAT khi chay tai)" enabled="false">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename"></stringProp>
+        </ResultCollector>
+        <hashTree/>
+        <ThroughputController guiclass="ThroughputControllerGui" testclass="ThroughputController" testname="Health AI qua backend (10% luot)" enabled="true">
+          <intProp name="ThroughputController.style">1</intProp>
+          <boolProp name="ThroughputController.perThread">false</boolProp>
+          <intProp name="ThroughputController.maxThroughput">1</intProp>
+          <FloatProperty>
+            <name>ThroughputController.percentThroughput</name>
+            <value>10.0</value>
+            <savedValue>0.0</savedValue>
+          </FloatProperty>
+        </ThroughputController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET /api/health/ai" enabled="true">
+            <intProp name="HTTPSampler.connect_timeout">5000</intProp>
+            <intProp name="HTTPSampler.response_timeout">60000</intProp>
+            <stringProp name="HTTPSampler.domain">${BACKEND_HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${BACKEND_PORT}</stringProp>
+            <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+            <stringProp name="HTTPSampler.path">/api/health/ai</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <stringProp name="HTTPSampler.method">GET</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+              <collectionProp name="Arguments.arguments"/>
+            </elementProp>
+          </HTTPSamplerProxy>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /api/analysis/predict (1 binh luan)" enabled="true">
+          <intProp name="HTTPSampler.connect_timeout">5000</intProp>
+          <intProp name="HTTPSampler.response_timeout">60000</intProp>
+          <stringProp name="HTTPSampler.domain">${BACKEND_HOST}</stringProp>
+          <stringProp name="HTTPSampler.port">${BACKEND_PORT}</stringProp>
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">/api/analysis/predict</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{&quot;text&quot;:&quot;${text}&quot;}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSONPathAssertion guiclass="JSONPathAssertionGui" testclass="JSONPathAssertion" testname="co sentiment.label" enabled="true">
+            <stringProp name="JSON_PATH">$.sentiment.label</stringProp>
+            <stringProp name="EXPECTED_VALUE"></stringProp>
+            <boolProp name="JSONVALIDATION">false</boolProp>
+            <boolProp name="EXPECT_NULL">false</boolProp>
+            <boolProp name="INVERT">false</boolProp>
+            <boolProp name="ISREGEX">false</boolProp>
+          </JSONPathAssertion>
+          <hashTree/>
+        </hashTree>
+        <ThroughputController guiclass="ThroughputControllerGui" testclass="ThroughputController" testname="Batch 8 (50% luot)" enabled="true">
+          <intProp name="ThroughputController.style">1</intProp>
+          <boolProp name="ThroughputController.perThread">false</boolProp>
+          <intProp name="ThroughputController.maxThroughput">1</intProp>
+          <FloatProperty>
+            <name>ThroughputController.percentThroughput</name>
+            <value>50.0</value>
+            <savedValue>0.0</savedValue>
+          </FloatProperty>
+        </ThroughputController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /api/analysis/batch (8)" enabled="true">
+            <intProp name="HTTPSampler.connect_timeout">5000</intProp>
+            <intProp name="HTTPSampler.response_timeout">60000</intProp>
+            <stringProp name="HTTPSampler.domain">${BACKEND_HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${BACKEND_PORT}</stringProp>
+            <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+            <stringProp name="HTTPSampler.path">/api/analysis/batch</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                  <stringProp name="Argument.value">{&quot;comments&quot;:[{&quot;id&quot;:&quot;c1&quot;,&quot;text&quot;:&quot;Sản phẩm dùng rất tốt mình ủng hộ shop&quot;},{&quot;id&quot;:&quot;c2&quot;,&quot;text&quot;:&quot;Đồ lừa đảo tệ hại đừng mua&quot;},{&quot;id&quot;:&quot;c3&quot;,&quot;text&quot;:&quot;ko thik lắm nhưng cx dc&quot;},{&quot;id&quot;:&quot;c4&quot;,&quot;text&quot;:&quot;Bài viết hay quá cảm ơn bạn&quot;},{&quot;id&quot;:&quot;c5&quot;,&quot;text&quot;:&quot;Dịch vụ quá tệ thất vọng&quot;},{&quot;id&quot;:&quot;c6&quot;,&quot;text&quot;:&quot;Mình thấy bình thường thôi&quot;},{&quot;id&quot;:&quot;c7&quot;,&quot;text&quot;:&quot;Mấy người này ngu thật&quot;},{&quot;id&quot;:&quot;c8&quot;,&quot;text&quot;:&quot;Tuyệt vời rất hài lòng&quot;}]}</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <JSONPathAssertion guiclass="JSONPathAssertionGui" testclass="JSONPathAssertion" testname="total = 8" enabled="true">
+              <stringProp name="JSON_PATH">$.total</stringProp>
+              <stringProp name="EXPECTED_VALUE">8</stringProp>
+              <boolProp name="JSONVALIDATION">true</boolProp>
+              <boolProp name="EXPECT_NULL">false</boolProp>
+              <boolProp name="INVERT">false</boolProp>
+              <boolProp name="ISREGEX">false</boolProp>
+            </JSONPathAssertion>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+        <ThroughputController guiclass="ThroughputControllerGui" testclass="ThroughputController" testname="Batch 32 (20% luot)">
+          <intProp name="ThroughputController.style">1</intProp>
+          <boolProp name="ThroughputController.perThread">false</boolProp>
+          <intProp name="ThroughputController.maxThroughput">1</intProp>
+          <FloatProperty>
+            <name>ThroughputController.percentThroughput</name>
+            <value>20.0</value>
+            <savedValue>0.0</savedValue>
+          </FloatProperty>
+        </ThroughputController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /api/analysis/batch (32)" enabled="true">
+            <intProp name="HTTPSampler.connect_timeout">5000</intProp>
+            <intProp name="HTTPSampler.response_timeout">120000</intProp>
+            <stringProp name="HTTPSampler.domain">${BACKEND_HOST}</stringProp>
+            <stringProp name="HTTPSampler.port">${BACKEND_PORT}</stringProp>
+            <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+            <stringProp name="HTTPSampler.path">/api/analysis/batch</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                  <stringProp name="Argument.value">{&quot;comments&quot;:[{&quot;id&quot;:&quot;c1&quot;,&quot;text&quot;:&quot;Sản phẩm dùng rất tốt mình ủng hộ shop&quot;},{&quot;id&quot;:&quot;c2&quot;,&quot;text&quot;:&quot;Đồ lừa đảo tệ hại đừng mua&quot;},{&quot;id&quot;:&quot;c3&quot;,&quot;text&quot;:&quot;ko thik lắm nhưng cx dc&quot;},{&quot;id&quot;:&quot;c4&quot;,&quot;text&quot;:&quot;Bài viết hay quá cảm ơn bạn&quot;},{&quot;id&quot;:&quot;c5&quot;,&quot;text&quot;:&quot;Dịch vụ quá tệ thất vọng&quot;},{&quot;id&quot;:&quot;c6&quot;,&quot;text&quot;:&quot;Mình thấy bình thường thôi&quot;},{&quot;id&quot;:&quot;c7&quot;,&quot;text&quot;:&quot;Mấy người này ngu thật&quot;},{&quot;id&quot;:&quot;c8&quot;,&quot;text&quot;:&quot;Tuyệt vời rất hài lòng&quot;},{&quot;id&quot;:&quot;c9&quot;,&quot;text&quot;:&quot;Sản phẩm dùng rất tốt mình ủng hộ shop&quot;},{&quot;id&quot;:&quot;c10&quot;,&quot;text&quot;:&quot;Đồ lừa đảo tệ hại đừng mua&quot;},{&quot;id&quot;:&quot;c11&quot;,&quot;text&quot;:&quot;ko thik lắm nhưng cx dc&quot;},{&quot;id&quot;:&quot;c12&quot;,&quot;text&quot;:&quot;Bài viết hay quá cảm ơn bạn&quot;},{&quot;id&quot;:&quot;c13&quot;,&quot;text&quot;:&quot;Dịch vụ quá tệ thất vọng&quot;},{&quot;id&quot;:&quot;c14&quot;,&quot;text&quot;:&quot;Mình thấy bình thường thôi&quot;},{&quot;id&quot;:&quot;c15&quot;,&quot;text&quot;:&quot;Mấy người này ngu thật&quot;},{&quot;id&quot;:&quot;c16&quot;,&quot;text&quot;:&quot;Tuyệt vời rất hài lòng&quot;},{&quot;id&quot;:&quot;c17&quot;,&quot;text&quot;:&quot;Sản phẩm dùng rất tốt mình ủng hộ shop&quot;},{&quot;id&quot;:&quot;c18&quot;,&quot;text&quot;:&quot;Đồ lừa đảo tệ hại đừng mua&quot;},{&quot;id&quot;:&quot;c19&quot;,&quot;text&quot;:&quot;ko thik lắm nhưng cx dc&quot;},{&quot;id&quot;:&quot;c20&quot;,&quot;text&quot;:&quot;Bài viết hay quá cảm ơn bạn&quot;},{&quot;id&quot;:&quot;c21&quot;,&quot;text&quot;:&quot;Dịch vụ quá tệ thất vọng&quot;},{&quot;id&quot;:&quot;c22&quot;,&quot;text&quot;:&quot;Mình thấy bình thường thôi&quot;},{&quot;id&quot;:&quot;c23&quot;,&quot;text&quot;:&quot;Mấy người này ngu thật&quot;},{&quot;id&quot;:&quot;c24&quot;,&quot;text&quot;:&quot;Tuyệt vời rất hài lòng&quot;},{&quot;id&quot;:&quot;c25&quot;,&quot;text&quot;:&quot;Sản phẩm dùng rất tốt mình ủng hộ shop&quot;},{&quot;id&quot;:&quot;c26&quot;,&quot;text&quot;:&quot;Đồ lừa đảo tệ hại đừng mua&quot;},{&quot;id&quot;:&quot;c27&quot;,&quot;text&quot;:&quot;ko thik lắm nhưng cx dc&quot;},{&quot;id&quot;:&quot;c28&quot;,&quot;text&quot;:&quot;Bài viết hay quá cảm ơn bạn&quot;},{&quot;id&quot;:&quot;c29&quot;,&quot;text&quot;:&quot;Dịch vụ quá tệ thất vọng&quot;},{&quot;id&quot;:&quot;c30&quot;,&quot;text&quot;:&quot;Mình thấy bình thường thôi&quot;},{&quot;id&quot;:&quot;c31&quot;,&quot;text&quot;:&quot;Mấy người này ngu thật&quot;},{&quot;id&quot;:&quot;c32&quot;,&quot;text&quot;:&quot;Tuyệt vời rất hài lòng&quot;}]}</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <JSONPathAssertion guiclass="JSONPathAssertionGui" testclass="JSONPathAssertion" testname="total = 32" enabled="true">
+              <stringProp name="JSON_PATH">$.total</stringProp>
+              <stringProp name="EXPECTED_VALUE">32</stringProp>
+              <boolProp name="JSONVALIDATION">true</boolProp>
+              <boolProp name="EXPECT_NULL">false</boolProp>
+              <boolProp name="INVERT">false</boolProp>
+              <boolProp name="ISREGEX">false</boolProp>
+            </JSONPathAssertion>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

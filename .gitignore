@@ -3,7 +3,7 @@ ai-service/.venv/
 # Model AI được tải
 ai-service/phoBERT_models/
 ai-service/models/
-ai-service/app/__pycache__/
+**/__pycache__/
 
 # Frontend
 frontend/.env
@@ -16,3 +16,8 @@ frontend/.env
 testcases_tu_api.tsv
 testing/*.tsv
 testing/Test_viewpoint_updated.xlsx
+testing/e2e-selenium/target/
+
+# JMeter / performance test
+jmeter.log
+testing/performance/results/
