@@ -11,6 +11,7 @@ import AdminLoginPage from "../pages/AdminLoginPage";
 import AdminDashboardPage from "../pages/AdminDashboardPage";
 import AdminUsersPage from "../pages/AdminUsersPage";
 import AdminSubscriptionsPage from "../pages/AdminSubscriptionsPage";
+import AdminFeedbackPage from "../pages/AdminFeedbackPage";
 import OverviewPage from "../pages/OverviewPage";
 import CommentsPage from '../pages/CommentsPage';
 import StatisticsPage from '../pages/StatisticsPage';
@@ -56,6 +57,7 @@ function AppRouter() {
                 <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
                 <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
+                <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
 
                 {/* Protected User App */}
                 <Route element={

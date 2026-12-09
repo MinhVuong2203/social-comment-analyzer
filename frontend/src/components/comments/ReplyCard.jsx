@@ -156,11 +156,15 @@ export default function ReplyCard({
   isAnalyzing,
   analyzingId,
   thresholds = { toxicThreshold: 50, hateThreshold: 50, sentimentThreshold: 50 },
+  feedbackMap = {},
+  onReportWrong,
 }) {
   const { user } = useAuth() || {};
   const [collapsed,   setCollapsed]   = useState(reply.hidden);
   const [showReplies, setShowReplies] = useState(true);
   const [imgError,    setImgError]    = useState(false);
+
+  const feedback = feedbackMap[String(reply.id)] || null;
 
   const sm          = SENTIMENT_META[reply.sentiment] ?? SENTIMENT_META.unprocessed;
   const hateInfo    = getHateSpeechInfo(reply);
@@ -472,6 +476,89 @@ export default function ReplyCard({
               </button>
             )}
 
+            {reply.analyzed && onReportWrong && (
+              feedback ? (
+                feedback.status === 'PENDING' ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReportWrong(reply, feedback);
+                    }}
+                    title="Bấm để chỉnh sửa góp ý đang chờ duyệt"
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                      color: '#fbbf24',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Đã báo sai (Chờ duyệt)
+                  </button>
+                ) : feedback.status === 'REJECTED' ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReportWrong(reply, feedback);
+                    }}
+                    title="Góp ý trước bị từ chối — Bấm để chỉnh sửa và gửi lại"
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      border: '1px solid rgba(248, 113, 113, 0.4)',
+                      backgroundColor: 'rgba(248, 113, 113, 0.12)',
+                      color: '#fca5a5',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Đã từ chối (Gửi lại)
+                  </button>
+                ) : (
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      border: '1px solid rgba(16, 185, 129, 0.4)',
+                      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                      color: '#34d399',
+                    }}
+                  >
+                    Đã duyệt góp ý
+                  </span>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onReportWrong(reply, null);
+                  }}
+                  title="Báo cáo nhãn AI dự đoán sai để cải thiện PhoBERT"
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    borderRadius: '6px',
+                    border: '1px solid rgba(148, 163, 184, 0.3)',
+                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                    color: '#cbd5e1',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Nhãn này sai
+                </button>
+              )
+            )}
+
             {(isViolating || thresholdExceeded.isExceeded) && (
               <button className="rc-show-btn" onClick={() => setCollapsed(c => !c)}>
                 {collapsed ? 'Hiện nội dung' : 'Ẩn nội dung'}
@@ -495,6 +582,8 @@ export default function ReplyCard({
                 isAnalyzing={isAnalyzing && analyzingId === child.id}
                 analyzingId={analyzingId}
                 thresholds={thresholds}
+                feedbackMap={feedbackMap}
+                onReportWrong={onReportWrong}
               />
             </div>
           ))}
