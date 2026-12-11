@@ -36,6 +36,9 @@ public class Comment {
     @Builder.Default
     private Boolean isReply = false;
 
+    @Column(name = "hidden_on_threads")
+    private Boolean hiddenOnThreads;
+
     @Column(name = "username")
     private String username;
 

@@ -50,6 +50,29 @@ public class ThreadsPostController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài viết: " + postId));
     }
 
+    @PatchMapping("/{postId}/comments/{commentId}/visibility")
+    public ResponseEntity<Map<String, ?>> updateCommentVisibility(
+            @PathVariable String postId,
+            @PathVariable String commentId,
+            @RequestBody CommentVisibilityRequest request,
+            HttpSession session
+    ) {
+        if (request.hidden() == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng cung cấp trạng thái ẩn hoặc hiện."));
+        }
+
+        String userId = (String) session.getAttribute("threads_user_id");
+        String accessToken = (String) session.getAttribute("threads_access_token");
+        try {
+            threadsPostService.setCommentHidden(postId, commentId, userId, accessToken, request.hidden());
+            return ResponseEntity.ok(Map.of("hiddenOnThreads", request.hidden()));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", e.getReason()));
+        }
+    }
+
+    public record CommentVisibilityRequest(Boolean hidden) {}
+
     /**
      * Lấy danh sách replies/bình luận của bài viết (kèm nhãn phân loại AI nếu đã phân tích)
      * GET /api/posts/{postId}/comments

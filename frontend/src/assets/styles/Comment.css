@@ -192,6 +192,7 @@
   flex-shrink: 0;
 }
 .ct-chip:hover { border-color: rgba(139,92,246,0.35); color: var(--text-secondary); }
+.ct-chip.active.ct-chip--hidden,
 .ct-chip.active.ct-chip--all      { background: rgba(139,92,246,0.14); border-color: rgba(139,92,246,0.4); color: #c4b5fd; }
 .ct-chip.active.ct-chip--positive  { background: rgba(16,185,129,0.1);  border-color: rgba(16,185,129,0.3);  color: var(--positive); }
 .ct-chip.active.ct-chip--neutral   { background: rgba(107,114,128,0.1); border-color: rgba(107,114,128,0.3); color: #9ca3af; }
@@ -382,18 +383,17 @@
 .rc-badge--neu  { background: rgba(107,114,128,0.1);  color: #9ca3af; border: 1px solid rgba(107,114,128,0.2); }
 .rc-badge--neg  { background: rgba(248,113,113,0.1);  color: #f87171; border: 1px solid rgba(248,113,113,0.2); }
 
-.rc-more {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 16px;
-  cursor: pointer;
-  padding: 0 2px;
-  line-height: 1;
-  flex-shrink: 0;
-  transition: color 0.15s;
+.rc-badge--hidden {
+  display: inline-flex;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  background: var(--bg-card-hover);
 }
-.rc-more:hover { color: var(--text-secondary); }
+
+.rc-visibility-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
 
 /* content */
 .rc-content {
@@ -546,7 +546,7 @@
   color: var(--text-muted);
 }
 .rc-foot-near { font-size: 10px; }
-.rc-action-row { display: flex; align-items: center; gap: 6px; }
+.rc-action-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .rc-detail-btn {
   font-size: 10.5px;
   color: var(--accent-cyan);

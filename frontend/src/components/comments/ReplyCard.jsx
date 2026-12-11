@@ -158,6 +158,9 @@ export default function ReplyCard({
   thresholds = { toxicThreshold: 50, hateThreshold: 50, sentimentThreshold: 50 },
   feedbackMap = {},
   onReportWrong,
+  onSetVisibility,
+  isUpdatingVisibility,
+  visibilityDisabled,
 }) {
   const { user } = useAuth() || {};
   const [collapsed,   setCollapsed]   = useState(reply.hidden);
@@ -165,6 +168,7 @@ export default function ReplyCard({
   const [imgError,    setImgError]    = useState(false);
 
   const feedback = feedbackMap[String(reply.id)] || null;
+  const canSetVisibility = onSetVisibility && !isChild && !reply.isReply && !reply.parentId;
 
   const sm          = SENTIMENT_META[reply.sentiment] ?? SENTIMENT_META.unprocessed;
   const hateInfo    = getHateSpeechInfo(reply);
@@ -302,9 +306,12 @@ export default function ReplyCard({
                 {sm.label} • {reply.sentimentScore}%
               </span>
             )}
-            <button className="rc-more">⋮</button>
           </div>
         </div>
+
+        {reply.hiddenOnThreads && !isChild && !reply.parentId && (
+          <span className="rc-badge rc-badge--hidden">Đã ẩn trên Threads</span>
+        )}
 
         {/* ── content ── */}
         {!collapsed ? (
@@ -451,7 +458,21 @@ export default function ReplyCard({
             )}
           </span>
 
-          <div className="rc-action-row" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div className="rc-action-row">
+            {canSetVisibility && (
+              <button
+                type="button"
+                className="rc-show-btn rc-visibility-btn"
+                onClick={() => onSetVisibility(reply)}
+                disabled={visibilityDisabled}
+                title="Áp dụng cho bình luận này và các phản hồi bên dưới"
+              >
+                {isUpdatingVisibility
+                  ? 'Đang cập nhật…'
+                  : reply.hiddenOnThreads ? 'Hiện lại trên Threads' : 'Ẩn trên Threads'}
+              </button>
+            )}
+
             {!reply.analyzed && onAnalyzeSingle && (
               <button
                 className="cd-btn-reanalyze"

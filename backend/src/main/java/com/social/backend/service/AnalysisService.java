@@ -63,6 +63,7 @@ public class AnalysisService {
         List<Comment> commentsToAnalyze = new ArrayList<>();
 
         if (accessToken != null && !accessToken.isBlank()) {
+            postRepository.findForUpdateByThreadsPostId(postId);
             try {
                 // Ưu tiên /conversation để lấy cả comment cấp 1 và replies
                 JsonNode conversationNode = threadsOAuthService.getPostConversation(postId, accessToken);
@@ -114,6 +115,10 @@ public class AnalysisService {
                         comment.setParentId(parentId);
                         comment.setIsReply(isReply);
                         comment.setText(text);
+                        Boolean hiddenOnThreads = ThreadsOAuthService.getReplyHiddenStatus(item);
+                        if (hiddenOnThreads != null) {
+                            comment.setHiddenOnThreads(hiddenOnThreads);
+                        }
                         if (profilePictureUrl != null && !profilePictureUrl.isBlank()) {
                             comment.setProfilePictureUrl(profilePictureUrl);
                         }
@@ -215,7 +220,8 @@ public class AnalysisService {
                     new CommentAnalysisDto.TaskSummary(sentLabel, sentConf),
                     c.getParentId(),
                     c.getIsReply() != null ? c.getIsReply() : false,
-                    c.getProfilePictureUrl()
+                    c.getProfilePictureUrl(),
+                    Boolean.TRUE.equals(c.getHiddenOnThreads())
             ));
         }
 
@@ -277,7 +283,8 @@ public class AnalysisService {
                         p != null ? new CommentAnalysisDto.TaskSummary(p.getSentimentLabel(), p.getSentimentConfidence() != null ? p.getSentimentConfidence() : 0.0) : null,
                         c.getParentId(),
                         c.getIsReply() != null ? c.getIsReply() : false,
-                        c.getProfilePictureUrl()
+                        c.getProfilePictureUrl(),
+                        Boolean.TRUE.equals(c.getHiddenOnThreads())
                 );
             }).toList();
 

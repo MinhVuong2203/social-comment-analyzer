@@ -43,6 +43,20 @@ export const apiService = {
         return await res.json();
     },
 
+    async setCommentVisibility(postId, commentId, hidden) {
+        const res = await fetch(`${API_URL}/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/visibility`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: defaultHeaders,
+            body: JSON.stringify({ hidden }),
+        });
+        if (!res.ok) {
+            const error = await res.json().catch(() => null);
+            throw new Error(error?.message || "Không thể đổi trạng thái bình luận trên Threads.");
+        }
+        return await res.json();
+    },
+
     // ==================== AI ANALYSIS ====================
     async predictSingle(text) {
         // 1. Thử gọi qua Spring Boot API Gateway

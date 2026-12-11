@@ -6,13 +6,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -38,7 +43,7 @@ public class ThreadsOAuthService {
 
         String state = UUID.randomUUID().toString();
 
-        String scope = "threads_basic,threads_read_replies";
+        String scope = "threads_basic,threads_read_replies,threads_manage_replies";
 
         String url = "https://threads.net/oauth/authorize"
                 + "?client_id=" + threadId
@@ -164,7 +169,7 @@ public class ThreadsOAuthService {
         String url = "https://graph.threads.net/v1.0/"
                 + postId
                 + "/conversation"
-                + "?fields=id,username,text,timestamp,permalink,has_replies,root_post,replied_to,is_reply,profile_picture_url"
+                + "?fields=id,username,text,timestamp,permalink,has_replies,root_post,replied_to,is_reply,profile_picture_url,hide_status"
                 + "&reverse=false"
                 + "&access_token=" + accessToken;
 
@@ -182,6 +187,48 @@ public class ThreadsOAuthService {
         return null;
     }
 
+    static Boolean getReplyHiddenStatus(JsonNode reply) {
+        return switch (reply.path("hide_status").asText()) {
+            case "HIDDEN" -> true;
+            case "NOT_HUSHED", "UNHUSHED" -> false;
+            default -> null;
+        };
+    }
+
+    public void setReplyHidden(String commentId, String accessToken, boolean hidden) {
+        String url = "https://graph.threads.com/v1.0/{commentId}/manage_reply";
+        MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+        body.add("hide", Boolean.toString(hidden));
+        body.add("access_token", accessToken);
+
+        try {
+            String response = restTemplate.postForObject(url, body, String.class, commentId);
+            if (response != null && !response.isBlank()
+                    && objectMapper.readTree(response).path("success").asBoolean(false)) {
+                return;
+            }
+        } catch (HttpStatusCodeException e) {
+            int threadsCode = getThreadsErrorCode(e);
+            if (e.getStatusCode().value() == 401 || threadsCode == 190) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên Threads đã hết hạn. Vui lòng đăng nhập lại.");
+            }
+            if (e.getStatusCode().value() == 403 || threadsCode == 10 || threadsCode == 200) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vui lòng đăng nhập lại và cấp quyền quản lý bình luận trên Threads.");
+            }
+        } catch (RestClientException | JsonProcessingException e) {
+            // Chỉ trả thông báo chung khi Threads không xác nhận thay đổi.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Threads chưa xác nhận thay đổi. Vui lòng đồng bộ và thử lại.");
+    }
+
+    private int getThreadsErrorCode(HttpStatusCodeException exception) {
+        try {
+            return objectMapper.readTree(exception.getResponseBodyAsString()).path("error").path("code").asInt();
+        } catch (JsonProcessingException e) {
+            return 0;
+        }
+    }
+
     /**
      * Lấy danh sách bình luận cấp 1 trực tiếp của bài viết (Fallback)
      */
@@ -194,7 +241,7 @@ public class ThreadsOAuthService {
                 "https://graph.threads.net/"
                 + postId
                 + "/replies"
-                + "?fields=id,username,text,timestamp,replied_to,is_reply,profile_picture_url"
+                + "?fields=id,username,text,timestamp,replied_to,is_reply,profile_picture_url,hide_status"
                 + "&access_token=" + accessToken;
 
         String response =

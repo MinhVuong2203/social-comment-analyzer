@@ -93,6 +93,9 @@ export default function CommentsPage() {
   const [selectedPostId,   setSelectedPostId] = useState(mockPosts[0]?.id || null);
   const [isLoadingPosts,   setIsLoadingPosts] = useState(false);
   const [isLoadingComments,setIsLoadingComments]= useState(false);
+  const [commentsPostId, setCommentsPostId] = useState(null);
+  const [commentsRefresh, setCommentsRefresh] = useState(0);
+  const [updatingVisibilityId, setUpdatingVisibilityId] = useState(null);
 
   // ── Comments / Replies state ──
   const [replies,        setReplies]     = useState(mockReplies);
@@ -108,6 +111,8 @@ export default function CommentsPage() {
   const [feedbackMap,    setFeedbackMap] = useState({});
   const [reportingTarget,setReportingTarget] = useState(null);
   const toast = useToast();
+  const canManageVisibility = !isMockMode && !isLoadingComments && commentsPostId !== null
+    && commentsPostId === selectedPostId;
 
   // ── Lấy danh sách góp ý nhãn sai đã gửi của user cho bài viết hiện tại ──
   useEffect(() => {
@@ -221,15 +226,21 @@ export default function CommentsPage() {
     // Nếu đang là bài viết mock mẫu thì nạp mockReplies
     if (String(selectedPostId).startsWith('post_') || isMockMode) {
       setReplies(mockReplies);
+      setCommentsPostId(null);
+      setIsLoadingComments(false);
       return;
     }
 
+    let current = true;
+    let statusTimeout;
     async function fetchComments() {
       setIsLoadingComments(true);
+      setCommentsPostId(null);
       setStatusMsg('Đang lấy bình luận và các câu trả lời từ Threads API (/conversation)...');
       try {
         const res = await apiService.getPostComments(selectedPostId);
-        if (res && res.comments && Array.isArray(res.comments)) {
+        if (!current) return;
+        if (Array.isArray(res?.comments)) {
           if (res.comments.length === 0) {
             setReplies([]);
             setStatusMsg('Bài viết chưa có bình luận nào trên Threads.');
@@ -264,6 +275,7 @@ export default function CommentsPage() {
                 id: c.id,
                 parentId: c.parentId || null,
                 isReply: Boolean(c.isReply || c.parentId),
+                hiddenOnThreads: c.hiddenOnThreads === true,
                 replyToUser: c.replyToUser || null,
                 username: `@${c.username || 'threads_user'}`,
                 avatar: c.profile_picture_url || c.profilePictureUrl || null,
@@ -296,18 +308,27 @@ export default function CommentsPage() {
             setReplies(mapped);
             setStatusMsg(`✓ Đã nạp ${mapped.length} bình luận & phản hồi từ Threads.`);
           }
+          setCommentsPostId(selectedPostId);
         }
       } catch (err) {
+        if (!current) return;
         console.warn('Lỗi lấy comments từ backend, fallback sang mock:', err);
         setReplies(mockReplies);
+        setStatusMsg('Không thể đồng bộ bình luận với Threads.');
       } finally {
-        setIsLoadingComments(false);
-        setTimeout(() => setStatusMsg(''), 3000);
+        if (current) {
+          setIsLoadingComments(false);
+          statusTimeout = setTimeout(() => setStatusMsg(''), 3000);
+        }
       }
     }
 
     fetchComments();
-  }, [selectedPostId, isMockMode]);
+    return () => {
+      current = false;
+      clearTimeout(statusTimeout);
+    };
+  }, [selectedPostId, isMockMode, commentsRefresh]);
 
   // Bài viết hiện tại đang được chọn
   const selectedPost = useMemo(() => {
@@ -429,6 +450,11 @@ export default function CommentsPage() {
       { id: 'all', label: 'Tất cả', count: total },
     ];
 
+    if (commentsPostId === selectedPostId && commentsPostId !== null) {
+      const hiddenCount = replies.filter(r => r.hiddenOnThreads && !r.isReply && !r.parentId).length;
+      filters.push({ id: 'hidden', label: 'Đã ẩn trên Threads', count: hiddenCount });
+    }
+
     // Nút lọc nhanh bình luận VƯỢT NGƯỠNG
     if (exceeded > 0) {
       filters.push({ id: 'exceeded', label: 'Vượt ngưỡng', count: exceeded, isExceeded: true });
@@ -447,7 +473,7 @@ export default function CommentsPage() {
       { id: 'hate', label: 'Hate', count: stats.hateCount }
     );
     return filters;
-  }, [replies, stats]);
+  }, [replies, stats, commentsPostId, selectedPostId]);
 
   // ── Lọc và sắp xếp theo cây phân cấp (Hierarchical Filtering & Sorting) ──
   const displayItems = useMemo(() => {
@@ -462,6 +488,8 @@ export default function CommentsPage() {
         if (!item.analyzed || getHateSpeechInfo(item).key !== 'OFFENSIVE') return false;
       } else if (activeFilter === 'hate') {
         if (!item.analyzed || getHateSpeechInfo(item).key !== 'HATE') return false;
+      } else if (activeFilter === 'hidden') {
+        if (!item.hiddenOnThreads || item.isReply || item.parentId) return false;
       } else if (activeFilter === 'unprocessed') {
         if (item.analyzed && item.sentiment !== 'unprocessed') return false;
       } else if (activeFilter !== 'all') {
@@ -505,9 +533,28 @@ export default function CommentsPage() {
     return list.filter(hasMatchingDescendant);
   }, [topLevelItems, activeFilter, search, sort, thresholds]);
 
+  const handleSetCommentVisibility = async (reply) => {
+    if (!canManageVisibility || updatingVisibilityId !== null || isAnalyzing) return;
+
+    setUpdatingVisibilityId(reply.id);
+    try {
+      const { hiddenOnThreads } = await apiService.setCommentVisibility(
+        selectedPostId, reply.id, !reply.hiddenOnThreads
+      );
+      setReplies(previous => previous.map(item => (
+        item.id === reply.id ? { ...item, hiddenOnThreads } : item
+      )));
+      toast.success(hiddenOnThreads ? 'Đã ẩn bình luận trên Threads.' : 'Đã hiện lại bình luận trên Threads.');
+    } catch (error) {
+      toast.error(error.message || 'Không thể đổi trạng thái bình luận trên Threads.');
+    } finally {
+      setUpdatingVisibilityId(null);
+    }
+  };
+
   // ── Phân tích TẤT CẢ bình luận & replies trong bài viết ──
   const handleAnalyzeAll = async () => {
-    if (isAnalyzing || replies.length === 0) return;
+    if (isAnalyzing || isLoadingComments || updatingVisibilityId !== null || replies.length === 0) return;
     setIsAnalyzing(true);
     setStatusMsg(`Đang kết nối PhoBERT phân tích toàn bộ ${replies.length} bình luận & phản hồi...`);
 
@@ -538,6 +585,7 @@ export default function CommentsPage() {
                 id: c.id,
                 parentId: c.parentId || null,
                 isReply: Boolean(c.isReply || c.parentId),
+                hiddenOnThreads: c.hiddenOnThreads === true,
                 replyToUser: c.replyToUser || null,
                 username: `@${c.username || 'threads_user'}`,
                 avatar: c.profile_picture_url || c.profilePictureUrl || null,
@@ -741,7 +789,7 @@ export default function CommentsPage() {
               type="button"
               className="ct-analyze-all-btn"
               onClick={handleAnalyzeAll}
-              disabled={isAnalyzing || replies.length === 0}
+              disabled={isAnalyzing || isLoadingComments || updatingVisibilityId !== null || replies.length === 0}
               title="Phân tích toàn bộ bình luận và các câu trả lời bằng mô hình PhoBERT"
             >
               {isAnalyzing ? (
@@ -781,7 +829,11 @@ export default function CommentsPage() {
               <select
                 className="ct-post-select"
                 value={selectedPostId || ''}
-                onChange={e => setSelectedPostId(e.target.value)}
+                onChange={e => {
+                  setSelectedPostId(e.target.value);
+                  if (activeFilter === 'hidden') setFilter('all');
+                }}
+                disabled={isAnalyzing || updatingVisibilityId !== null}
               >
                 {posts.map(p => (
                   <option key={p.id} value={p.id}>
@@ -802,10 +854,10 @@ export default function CommentsPage() {
               setStatusMsg('Đã làm mới bình luận.');
               setTimeout(() => setStatusMsg(''), 2000);
             } else if (selectedPostId) {
-              setSelectedPostId(prev => prev);
+              setCommentsRefresh(previous => previous + 1);
             }
           }}
-          disabled={isLoadingComments}
+          disabled={isLoadingComments || isAnalyzing || updatingVisibilityId !== null}
           title="Đồng bộ lại bình luận từ Threads"
         >
           {isLoadingComments ? <span className="ct-spinner" /> : 'Đồng bộ'}
@@ -925,7 +977,7 @@ export default function CommentsPage() {
           >
             {f.isExceeded ? (
               <span className="ct-alert-dot" />
-            ) : f.id !== 'all' && (
+            ) : f.id !== 'all' && f.id !== 'hidden' && (
               <span className={`ct-chip-dot ct-chip-dot--${f.id}`} />
             )}
             {f.label} {f.count}
@@ -984,6 +1036,9 @@ export default function CommentsPage() {
               analyzingId={analyzingId}
               thresholds={thresholds}
               feedbackMap={feedbackMap}
+              onSetVisibility={canManageVisibility ? handleSetCommentVisibility : undefined}
+              isUpdatingVisibility={updatingVisibilityId === item.id}
+              visibilityDisabled={isAnalyzing || updatingVisibilityId !== null}
               onReportWrong={(targetReply, existingFeedback) =>
                 setReportingTarget({ reply: targetReply, existingFeedback })
               }
@@ -1000,7 +1055,7 @@ export default function CommentsPage() {
           <button
             className="ct-analyze-btn"
             onClick={handleAnalyzeAll}
-            disabled={isAnalyzing}
+            disabled={isAnalyzing || isLoadingComments || updatingVisibilityId !== null}
           >
             {isAnalyzing ? "Đang xử lý..." : "Phân tích ngay"}
           </button>

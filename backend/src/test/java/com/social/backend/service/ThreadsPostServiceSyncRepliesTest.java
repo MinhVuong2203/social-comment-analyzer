@@ -93,6 +93,26 @@ class ThreadsPostServiceSyncRepliesTest {
     }
 
     @Test
+    void shouldSyncHiddenStatusWithoutResettingItWhenThreadsOmitsTheField() {
+        Comment existing = Comment.builder().threadsCommentId("c1").threadsPostId("p1").build();
+        ObjectNode hiddenReply = responseWithReply("c1", "p1");
+        ((ObjectNode) hiddenReply.path("data").get(0)).put("hide_status", "HIDDEN");
+        ObjectNode visibleReply = responseWithReply("c1", "p1");
+        ((ObjectNode) visibleReply.path("data").get(0)).put("hide_status", "UNHUSHED");
+
+        when(commentRepository.findByThreadsCommentId("c1")).thenReturn(Optional.of(existing));
+        when(threadsOAuthService.getPostConversation("p1", "token"))
+                .thenReturn(hiddenReply, responseWithReply("c1", "p1"), visibleReply);
+
+        assertTrue(threadsPostService.syncPostReplies("p1", "token"));
+        assertTrue(existing.getHiddenOnThreads());
+        assertTrue(threadsPostService.syncPostReplies("p1", "token"));
+        assertTrue(existing.getHiddenOnThreads());
+        assertTrue(threadsPostService.syncPostReplies("p1", "token"));
+        assertFalse(existing.getHiddenOnThreads());
+    }
+
+    @Test
     @DisplayName("ST-SY-003: Reply của bình luận khác được gắn parentId")
     void shouldLinkNestedReplyToParent() {
         when(threadsOAuthService.getPostConversation("p1", "token")).thenReturn(responseWithReply("c2", "c1"));

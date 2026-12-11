@@ -13,7 +13,8 @@ public record CommentAnalysisDto(
         String parentId,
         Boolean isReply,
         @JsonProperty("profile_picture_url")
-        String profilePictureUrl
+        String profilePictureUrl,
+        boolean hiddenOnThreads
 ) {
     public CommentAnalysisDto(
             String id,
@@ -24,7 +25,7 @@ public record CommentAnalysisDto(
             TaskSummary hateSpeech,
             TaskSummary sentiment
     ) {
-        this(id, text, username, timestamp, toxicity, hateSpeech, sentiment, null, false, null);
+        this(id, text, username, timestamp, toxicity, hateSpeech, sentiment, null, false, null, false);
     }
 
     public CommentAnalysisDto(
@@ -38,7 +39,7 @@ public record CommentAnalysisDto(
             String parentId,
             Boolean isReply
     ) {
-        this(id, text, username, timestamp, toxicity, hateSpeech, sentiment, parentId, isReply, null);
+        this(id, text, username, timestamp, toxicity, hateSpeech, sentiment, parentId, isReply, null, false);
     }
 
     @JsonProperty("profilePictureUrl")

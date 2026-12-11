@@ -11,9 +11,11 @@ import com.social.backend.repository.PostRepository;
 import com.social.backend.repository.PredictionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
@@ -124,6 +126,27 @@ public class ThreadsPostService {
                 ));
     }
 
+    @Transactional
+    public void setCommentHidden(String postId, String commentId, String userId, String accessToken, boolean hidden) {
+        if (userId == null || userId.isBlank() || accessToken == null || accessToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập Threads để quản lý bình luận.");
+        }
+
+        postRepository.findForUpdateByThreadsPostId(postId)
+                .filter(post -> userId.equals(post.getThreadsUserId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài viết của bạn."));
+
+        Comment comment = commentRepository.findByThreadsCommentId(commentId)
+                .filter(reply -> postId.equals(reply.getThreadsPostId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bình luận trong bài viết."));
+        if (Boolean.TRUE.equals(comment.getIsReply()) || comment.getParentId() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Threads chỉ hỗ trợ ẩn hoặc hiện bình luận cấp 1.");
+        }
+
+        threadsOAuthService.setReplyHidden(commentId, accessToken, hidden);
+        comment.setHiddenOnThreads(hidden);
+    }
+
     /**
      * Lưu bình luận + toàn bộ replies mới từ Threads API vào Database.
      *
@@ -134,6 +157,8 @@ public class ThreadsPostService {
         if (accessToken == null || accessToken.isBlank()) {
             return false;
         }
+
+        postRepository.findForUpdateByThreadsPostId(postId);
         JsonNode conversationNode;
         try {
             // 1. Ưu tiên gọi endpoint /conversation để lấy trọn vẹn cả bình luận cấp 1 + mọi replies con
@@ -184,6 +209,7 @@ public class ThreadsPostService {
                 }
             }
 
+            Boolean hiddenOnThreads = ThreadsOAuthService.getReplyHiddenStatus(item);
             Optional<Comment> existingOpt = commentRepository.findByThreadsCommentId(commentId);
             if (existingOpt.isEmpty()) {
                 commentRepository.save(Comment.builder()
@@ -195,12 +221,16 @@ public class ThreadsPostService {
                         .text(text)
                         .threadsTimestamp(timestamp)
                         .profilePictureUrl(profilePictureUrl)
+                        .hiddenOnThreads(hiddenOnThreads)
                         .build());
             } else {
                 Comment comment = existingOpt.get();
                 comment.setParentId(parentId);
                 comment.setIsReply(isReply);
                 comment.setText(text);
+                if (hiddenOnThreads != null) {
+                    comment.setHiddenOnThreads(hiddenOnThreads);
+                }
                 if (profilePictureUrl != null && !profilePictureUrl.isBlank()) {
                     comment.setProfilePictureUrl(profilePictureUrl);
                 }
@@ -259,7 +289,8 @@ public class ThreadsPostService {
                     sent,
                     c.getParentId(),
                     c.getIsReply() != null ? c.getIsReply() : false,
-                    c.getProfilePictureUrl()
+                    c.getProfilePictureUrl(),
+                    Boolean.TRUE.equals(c.getHiddenOnThreads())
             ));
         }
 
