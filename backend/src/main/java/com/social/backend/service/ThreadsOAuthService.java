@@ -28,6 +28,9 @@ public class ThreadsOAuthService {
     @Value("${threads.redirect-uri}")
     private String redirectUri;
 
+    @Value("${threads.graph-base-url:https://graph.threads.net}")
+    private String graphBaseUrl = "https://graph.threads.net";
+
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -69,7 +72,7 @@ public class ThreadsOAuthService {
      */
     public JsonNode exchangeCodeForToken(String code) throws Exception {
 
-        String url = "https://graph.threads.net/oauth/access_token";
+        String url = graphBaseUrl + "/oauth/access_token";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
@@ -105,7 +108,7 @@ public class ThreadsOAuthService {
     public JsonNode getMe(String accessToken) throws Exception {
 
         String url =
-                "https://graph.threads.net/me"
+                graphBaseUrl + "/me"
                         + "?fields=id,username,name,threads_profile_picture_url"
                         + "&access_token=" + encode(accessToken);
 
@@ -136,7 +139,7 @@ public class ThreadsOAuthService {
     public JsonNode getUserPosts(String accessToken) {
 
         String url =
-                "https://graph.threads.net/me/threads"
+                graphBaseUrl + "/me/threads"
                 + "?fields=id,username,text,media_type,permalink,timestamp"
                 + "&access_token=" + accessToken;
 
@@ -161,7 +164,7 @@ public class ThreadsOAuthService {
      * sử dụng endpoint chính thức GET /{media-id}/conversation của Meta Threads Graph API.
      */
     public JsonNode getPostConversation(String postId, String accessToken) {
-        String url = "https://graph.threads.net/v1.0/"
+        String url = graphBaseUrl + "/v1.0/"
                 + postId
                 + "/conversation"
                 + "?fields=id,username,text,timestamp,permalink,has_replies,root_post,replied_to,is_reply,profile_picture_url"
@@ -191,7 +194,7 @@ public class ThreadsOAuthService {
     ) {
 
         String url =
-                "https://graph.threads.net/"
+                graphBaseUrl + "/"
                 + postId
                 + "/replies"
                 + "?fields=id,username,text,timestamp,replied_to,is_reply,profile_picture_url"
