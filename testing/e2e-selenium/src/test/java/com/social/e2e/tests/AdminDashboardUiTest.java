@@ -50,6 +50,15 @@ class AdminDashboardUiTest extends BaseUiTest {
     }
 
     @Test
+    @DisplayName("Điều hướng từ Dashboard sang Kiểm duyệt Phản hồi AI & Dataset")
+    void shouldNavigateToFeedbackManagementFromDashboard() {
+        AdminDashboardPage dashboardPage = loginAndOpenDashboard();
+        dashboardPage.goToFeedbackManagement();
+        waitForUrlContains("/admin/feedback");
+        assertTrue(driver.getCurrentUrl().contains("/admin/feedback"));
+    }
+
+    @Test
     @DisplayName("Đăng xuất khỏi Admin Dashboard quay về /admin/login")
     void shouldLogoutAndRedirectToAdminLogin() {
         AdminDashboardPage dashboardPage = loginAndOpenDashboard();

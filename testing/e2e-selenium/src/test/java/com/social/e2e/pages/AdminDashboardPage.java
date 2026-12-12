@@ -18,6 +18,7 @@ public class AdminDashboardPage {
     private final By logoutButton = By.cssSelector("button[title='Đăng xuất']");
     private final By usersNavButton = By.xpath("//button[.//div[contains(normalize-space(), 'Quản lý Người dùng')]]");
     private final By subscriptionsNavButton = By.xpath("//button[.//div[contains(normalize-space(), 'Quản lý Gói đăng ký')]]");
+    private final By feedbackNavButton = By.xpath("//button[.//div[contains(normalize-space(), 'Phản hồi AI')]]");
 
     public AdminDashboardPage(WebDriver driver, WebDriverWait wait) {
         this.driver = driver;
@@ -42,5 +43,9 @@ public class AdminDashboardPage {
 
     public void goToSubscriptionsManagement() {
         wait.until(ExpectedConditions.elementToBeClickable(subscriptionsNavButton)).click();
+    }
+
+    public void goToFeedbackManagement() {
+        wait.until(ExpectedConditions.elementToBeClickable(feedbackNavButton)).click();
     }
 }
