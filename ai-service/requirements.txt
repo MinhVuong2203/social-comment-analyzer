@@ -7,3 +7,5 @@ sentencepiece
 pyvi
 pydantic
 pydantic-settings
+emoji
+py_vncorenlp

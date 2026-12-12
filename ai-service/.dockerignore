@@ -3,3 +3,7 @@ models/
 **/__pycache__/
 *.pyc
 .env
+vncorenlp/
+app/*.xlsx
+colab/
+tests/
