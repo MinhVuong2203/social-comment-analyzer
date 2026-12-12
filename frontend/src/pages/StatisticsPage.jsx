@@ -4,6 +4,7 @@ import { apiService } from '../services/apiService';
 import { useVipStatus } from '../hooks/useVipStatus';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PostComparisonView from '../components/statistics/PostComparisonView';
+import ToxicHeatmapView from '../components/statistics/ToxicHeatmapView';
 
 const SENTIMENT_COLORS = {
   POSITIVE: '#10b981',
@@ -307,9 +308,10 @@ export default function StatisticsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const vipStatus = useVipStatus();
-  const initialView = searchParams.get('tab') === 'compare' ? 'compare' : 'detail';
+  const tabParam = searchParams.get('tab');
+  const initialView = tabParam === 'compare' || tabParam === 'heatmap' ? tabParam : 'detail';
   const [activeView, setActiveView] = useState(initialView);
-  const [compareRefreshKey, setCompareRefreshKey] = useState(0);
+  const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(true);
   const [selectedPostId, setSelectedPostId] = useState(null);
@@ -323,14 +325,14 @@ export default function StatisticsPage() {
 
   const handleSwitchView = (view) => {
     setActiveView(view);
-    if (view === 'compare') {
-      setSearchParams({ tab: 'compare' }, { replace: true });
+    if (view === 'compare' || view === 'heatmap') {
+      setSearchParams({ tab: view }, { replace: true });
     } else {
       setSearchParams({}, { replace: true });
     }
   };
 
-  const handleOpenPostFromCompare = (postId) => {
+  const handleOpenPostDetail = (postId) => {
     setExportError(null);
     setAnalyzeError(null);
     setSelectedPostId(postId);
@@ -395,7 +397,7 @@ export default function StatisticsPage() {
       await apiService.analyzePost(selectedPostId);
       const fresh = await apiService.getPostStatistics(selectedPostId);
       setResult({ postId: selectedPostId, stats: fresh });
-      setCompareRefreshKey(k => k + 1);
+      setAnalyticsRefreshKey(k => k + 1);
       vipStatus.refresh();
     } catch (err) {
       setAnalyzeError(`${err.message}. Hãy chắc chắn AI Service đang chạy.`);
@@ -482,15 +484,23 @@ export default function StatisticsPage() {
       <div className="st-hero">
         <div className="st-hero-left">
           <div className="st-hero-title-row">
-            <span className="st-hero-icon">{activeView === 'compare' ? '⚖' : '〜'}</span>
+            <span className="st-hero-icon">
+              {activeView === 'compare' ? '⚖' : activeView === 'heatmap' ? '▦' : '〜'}
+            </span>
             <h2 className="st-hero-title">
-              {activeView === 'compare' ? 'So sánh giữa các bài viết' : 'Thống kê Threads Post'}
+              {activeView === 'compare'
+                ? 'So sánh giữa các bài viết'
+                : activeView === 'heatmap'
+                  ? 'Bản đồ nhiệt khung giờ'
+                  : 'Thống kê Threads Post'}
             </h2>
           </div>
           <p className="st-hero-sub">
             {activeView === 'compare'
               ? 'Xếp hạng theo tỉ lệ Toxic, Net Sentiment & Điểm tranh cãi'
-              : (stats ? `Báo cáo tổng quan dữ liệu ${stats.totalReplies} replies` : 'Báo cáo tổng quan theo bài viết')}
+              : activeView === 'heatmap'
+                ? 'Phân bố bình luận độc hại theo giờ × thứ trong tuần'
+                : (stats ? `Báo cáo tổng quan dữ liệu ${stats.totalReplies} replies` : 'Báo cáo tổng quan theo bài viết')}
           </p>
         </div>
         {activeView === 'detail' && badge && (
@@ -501,7 +511,7 @@ export default function StatisticsPage() {
         )}
       </div>
 
-      {/* ── Chuyển chế độ: Chi tiết 1 bài | So sánh bài viết ── */}
+      {/* ── Chuyển chế độ: Chi tiết 1 bài | So sánh bài viết | Bản đồ nhiệt ── */}
       <div className="st-subtabs" role="tablist" aria-label="Chế độ thống kê">
         <button
           type="button"
@@ -521,13 +531,29 @@ export default function StatisticsPage() {
         >
           So sánh bài viết
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'heatmap'}
+          className={`st-subtab ${activeView === 'heatmap' ? 'st-subtab--active' : ''}`}
+          onClick={() => handleSwitchView('heatmap')}
+        >
+          Bản đồ nhiệt
+        </button>
       </div>
 
       {activeView === 'compare' ? (
         <PostComparisonView
-          onSelectPost={handleOpenPostFromCompare}
+          onSelectPost={handleOpenPostDetail}
           onGoToDetail={() => handleSwitchView('detail')}
-          refreshKey={compareRefreshKey}
+          refreshKey={analyticsRefreshKey}
+        />
+      ) : activeView === 'heatmap' ? (
+        <ToxicHeatmapView
+          posts={posts}
+          onSelectPost={handleOpenPostDetail}
+          onGoToDetail={() => handleSwitchView('detail')}
+          refreshKey={analyticsRefreshKey}
         />
       ) : (
         <>

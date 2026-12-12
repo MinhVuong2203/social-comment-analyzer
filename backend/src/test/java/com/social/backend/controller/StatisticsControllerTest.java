@@ -10,10 +10,18 @@ import com.social.backend.dto.StatisticsResponse.LabelCount;
 import com.social.backend.dto.StatisticsResponse.Status;
 import com.social.backend.dto.StatisticsResponse.Trend;
 import com.social.backend.dto.StatisticsResponse.TrendPoint;
+import com.social.backend.dto.TimeHeatmapResponse;
+import com.social.backend.dto.TimeHeatmapResponse.DaySummary;
+import com.social.backend.dto.TimeHeatmapResponse.HeatmapCell;
+import com.social.backend.dto.TimeHeatmapResponse.HourSummary;
+import com.social.backend.dto.TimeHeatmapResponse.Insights;
+import com.social.backend.dto.TimeHeatmapResponse.PeakSlot;
+import com.social.backend.dto.TimeHeatmapResponse.SampleComment;
 import com.social.backend.service.PostComparisonService;
 import com.social.backend.service.StatisticsExportService;
 import com.social.backend.service.StatisticsExportService.Format;
 import com.social.backend.service.StatisticsService;
+import com.social.backend.service.TimeHeatmapService;
 import com.social.backend.service.UserLimitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +63,7 @@ class StatisticsControllerTest {
     private static final String STATS_URL = "/api/statistics/posts/{postId}";
     private static final String EXPORT_URL = STATS_URL + "/export";
     private static final String COMPARE_URL = "/api/statistics/compare";
+    private static final String HEATMAP_URL = "/api/statistics/heatmap";
     private static final byte[] FILE = "noi-dung".getBytes(StandardCharsets.UTF_8);
 
     private MockMvc mockMvc;
@@ -67,6 +76,9 @@ class StatisticsControllerTest {
 
     @Mock
     private PostComparisonService postComparisonService;
+
+    @Mock
+    private TimeHeatmapService timeHeatmapService;
 
     @Mock
     private UserLimitService userLimitService;
@@ -295,6 +307,62 @@ class StatisticsControllerTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tiêu chí sắp xếp không hỗ trợ"));
 
         mockMvc.perform(get(COMPARE_URL).param("sortBy", "bad").session(userSession))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("ST-API-017: Lấy bản đồ nhiệt khung giờ khi chưa đăng nhập trả 401")
+    void shouldRejectHeatmapWithoutLogin() throws Exception {
+        mockMvc.perform(get(HEATMAP_URL))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(timeHeatmapService);
+    }
+
+    @Test
+    @DisplayName("ST-API-018: Lấy bản đồ nhiệt khung giờ trả JSON đúng schema và truyền đúng tz, days, postId")
+    void shouldReturnTimeHeatmapForLoggedInUser() throws Exception {
+        HeatmapCell cell = new HeatmapCell(
+                4, 21, 20, 10, 50.0, 2, 12, 4, 4,
+                List.of(new SampleComment("c1", "p1", "tester", "nội dung độc hại", "2026-04-03T14:15:00+0000", "OFFENSIVE", "NEGATIVE"))
+        );
+        TimeHeatmapResponse response = new TimeHeatmapResponse(
+                "Asia/Ho_Chi_Minh", 30, "p1",
+                20, 10, 2, 12, 50.0, 1,
+                10, 50.0, 12,
+                new Insights(
+                        new PeakSlot(4, 21, 20, 10, 50.0),
+                        new DaySummary(4, 20, 10, 2, 12, 50.0),
+                        new HourSummary(21, 20, 10, 2, 12, 50.0)
+                ),
+                List.of(new DaySummary(4, 20, 10, 2, 12, 50.0)),
+                List.of(new HourSummary(21, 20, 10, 2, 12, 50.0)),
+                List.of(cell)
+        );
+        when(timeHeatmapService.getUserHeatmap("u1", "Asia/Ho_Chi_Minh", 30, "p1")).thenReturn(response);
+
+        mockMvc.perform(get(HEATMAP_URL)
+                        .param("tz", "Asia/Ho_Chi_Minh")
+                        .param("days", "30")
+                        .param("postId", "p1")
+                        .session(userSession))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.timezone").value("Asia/Ho_Chi_Minh"))
+                .andExpect(jsonPath("$.totalToxic").value(10))
+                .andExpect(jsonPath("$.insights.peakSlot.dayOfWeek").value(4))
+                .andExpect(jsonPath("$.insights.peakSlot.hour").value(21))
+                .andExpect(jsonPath("$.cells[0].toxicPercent").value(50.0))
+                .andExpect(jsonPath("$.cells[0].sampleToxicComments[0].commentId").value("c1"));
+    }
+
+    @Test
+    @DisplayName("ST-API-019: Múi giờ không hợp lệ trên bản đồ nhiệt trả 400")
+    void shouldRejectInvalidHeatmapTimezone() throws Exception {
+        when(timeHeatmapService.getUserHeatmap("u1", "Invalid/Zone", null, null))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Múi giờ không hợp lệ"));
+
+        mockMvc.perform(get(HEATMAP_URL).param("tz", "Invalid/Zone").session(userSession))
                 .andExpect(status().isBadRequest());
     }
 }

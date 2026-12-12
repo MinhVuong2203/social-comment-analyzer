@@ -166,6 +166,20 @@ export const apiService = {
         return await res.json();
     },
 
+    async getToxicHeatmap({ tz, days = null, postId = null } = {}) {
+        const params = new URLSearchParams();
+        if (tz) params.set("tz", tz);
+        if (days !== null && days !== undefined && days !== "") params.set("days", String(days));
+        if (postId) params.set("postId", postId);
+        const query = params.toString();
+        const res = await fetch(`${API_URL}/api/statistics/heatmap${query ? `?${query}` : ""}`, {
+            method: "GET",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error("Không thể lấy dữ liệu bản đồ nhiệt khung giờ");
+        return await res.json();
+    },
+
     async getPostStatistics(postId) {
         const res = await fetch(`${API_URL}/api/statistics/posts/${encodeURIComponent(postId)}`, {
             method: "GET",

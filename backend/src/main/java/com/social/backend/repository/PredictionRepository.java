@@ -39,4 +39,30 @@ public interface PredictionRepository extends JpaRepository<Prediction, Long> {
         GROUP BY p.threadsPostId
     """)
     List<PostPredictionSummary> summarizeByPostIds(@Param("postIds") Collection<String> postIds);
+
+    interface CommentPredictionTimeRow {
+        String getCommentId();
+        String getPostId();
+        String getUsername();
+        String getText();
+        String getThreadsTimestamp();
+        String getToxicityLabel();
+        String getHateSpeechLabel();
+        String getSentimentLabel();
+    }
+
+    @Query("""
+        SELECT c.threadsCommentId AS commentId,
+               c.threadsPostId AS postId,
+               c.username AS username,
+               c.text AS text,
+               c.threadsTimestamp AS threadsTimestamp,
+               p.toxicityLabel AS toxicityLabel,
+               p.hateSpeechLabel AS hateSpeechLabel,
+               p.sentimentLabel AS sentimentLabel
+        FROM Prediction p
+        JOIN Comment c ON c.threadsCommentId = p.threadsCommentId
+        WHERE p.threadsPostId IN :postIds
+    """)
+    List<CommentPredictionTimeRow> findTimeRowsByPostIds(@Param("postIds") Collection<String> postIds);
 }

@@ -65,10 +65,10 @@
   box-shadow: 0 0 5px currentColor;
 }
 
-/* ── Sub-tabs (Chi tiết 1 bài | So sánh bài viết) ── */
+/* ── Sub-tabs (Chi tiết 1 bài | So sánh bài viết | Bản đồ nhiệt) ── */
 .st-subtabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -79,9 +79,12 @@
   background: transparent;
   color: var(--text-muted);
   border-radius: calc(var(--radius-md) - 3px);
-  padding: 7px 10px;
-  font-size: 11.5px;
+  padding: 7px 6px;
+  font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: all 0.15s ease;
 }
 .st-subtab:hover:not(.st-subtab--active) {

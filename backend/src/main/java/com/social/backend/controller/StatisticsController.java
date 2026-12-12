@@ -2,9 +2,11 @@ package com.social.backend.controller;
 
 import com.social.backend.dto.PostComparisonResponse;
 import com.social.backend.dto.StatisticsResponse;
+import com.social.backend.dto.TimeHeatmapResponse;
 import com.social.backend.service.PostComparisonService;
 import com.social.backend.service.StatisticsExportService;
 import com.social.backend.service.StatisticsService;
+import com.social.backend.service.TimeHeatmapService;
 import com.social.backend.service.UserLimitService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.ContentDisposition;
@@ -28,18 +30,36 @@ public class StatisticsController {
     private final StatisticsService statisticsService;
     private final StatisticsExportService statisticsExportService;
     private final PostComparisonService postComparisonService;
+    private final TimeHeatmapService timeHeatmapService;
     private final UserLimitService userLimitService;
 
     public StatisticsController(
             StatisticsService statisticsService,
             StatisticsExportService statisticsExportService,
             PostComparisonService postComparisonService,
+            TimeHeatmapService timeHeatmapService,
             UserLimitService userLimitService
     ) {
         this.statisticsService = statisticsService;
         this.statisticsExportService = statisticsExportService;
         this.postComparisonService = postComparisonService;
+        this.timeHeatmapService = timeHeatmapService;
         this.userLimitService = userLimitService;
+    }
+
+    /**
+     * Bản đồ nhiệt khung giờ (7 thứ × 24 giờ) của bình luận độc hại
+     * GET /api/statistics/heatmap?tz=Asia/Ho_Chi_Minh&days=30&postId=...
+     */
+    @GetMapping("/heatmap")
+    public ResponseEntity<TimeHeatmapResponse> getTimeHeatmap(
+            @RequestParam(required = false, defaultValue = TimeHeatmapService.DEFAULT_TIMEZONE) String tz,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String postId,
+            HttpSession session
+    ) {
+        String userId = requireUserId(session);
+        return ResponseEntity.ok(timeHeatmapService.getUserHeatmap(userId, tz, days, postId));
     }
 
     /**
