@@ -62,6 +62,9 @@ class TestFastApiIntegration(unittest.TestCase):
         self.assertTrue(body_health["models"]["toxicity"])
         self.assertTrue(body_health["models"]["hate_speech"])
         self.assertTrue(body_health["models"]["sentiment"])
+        self.assertGreater(body_health["teencode"]["total_terms"], 0)
+        self.assertGreater(body_health["emoji"]["emoji_count"], 0)
+        self.assertIn("segmenter", body_health)  # name/degraded/requested: để biết đang dùng VnCoreNLP hay pyvi
 
         res_models = self.client.get("/models")
         self.assertEqual(res_models.status_code, 200)

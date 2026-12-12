@@ -6,21 +6,36 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# VnCoreNLP (tách từ, giống lúc huấn luyện) chạy trên JVM qua py_vncorenlp/pyjnius.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends default-jre-headless \
+    && rm -rf /var/lib/apt/lists/*
+ENV JAVA_HOME=/usr/lib/jvm/default-java
+
 # Cài torch bản CPU trước: bản mặc định trên Linux kèm CUDA, làm image nặng thêm nhiều GB.
 COPY requirements.txt .
 RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install -r requirements.txt
 
 # Vercel không có ổ đĩa lâu dài nên model được đóng gói sẵn trong image.
+# Repo Hugging Face phải chứa model xuất từ notebook Colab (ai_service_models.zip): mỗi thư mục có
+# model.safetensors + task_meta.json. Model định dạng cũ (RobertaForSequenceClassification) sẽ không chạy.
 RUN hf download sHunOrinn/social-comment-models --local-dir models \
     && rm -rf models/.cache \
     && for task in toxicity hate_speech sentiment; do \
            test -f "models/$task/model.safetensors" || { echo "Thieu model: $task" >&2; exit 1; }; \
+           test -f "models/$task/task_meta.json" || { echo "Thieu task_meta.json (model dinh dang cu?): $task" >&2; exit 1; }; \
        done
+
+# Tải jar + model tách từ vào /app/vncorenlp (không cần wget)
+COPY scripts ./scripts
+RUN python scripts/setup_vncorenlp.py
 
 COPY app ./app
 
 ENV HF_HUB_OFFLINE=1
+# Thiếu VnCoreNLP thì dừng hẳn thay vì lặng lẽ dùng pyvi (kết quả sẽ lệch so với lúc train).
+ENV AI_SEGMENTER=vncorenlp
 
 # Vercel mặc định dùng cổng 80, có thể đổi bằng biến PORT.
 # Địa chỉ Vercel là công khai nên không có API key thì dừng ngay.
