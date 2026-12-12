@@ -152,6 +152,20 @@ export const apiService = {
     },
 
     // ==================== STATISTICS ====================
+    async comparePosts({ sortBy = "controversy", order = "desc", minComments = 0 } = {}) {
+        const params = new URLSearchParams({
+            sortBy,
+            order,
+            minComments: String(minComments),
+        });
+        const res = await fetch(`${API_URL}/api/statistics/compare?${params.toString()}`, {
+            method: "GET",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error("Không thể lấy dữ liệu so sánh giữa các bài viết");
+        return await res.json();
+    },
+
     async getPostStatistics(postId) {
         const res = await fetch(`${API_URL}/api/statistics/posts/${encodeURIComponent(postId)}`, {
             method: "GET",

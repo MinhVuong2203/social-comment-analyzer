@@ -1,11 +1,16 @@
 package com.social.backend.controller;
 
+import com.social.backend.dto.PostComparisonResponse;
+import com.social.backend.dto.PostComparisonResponse.ControversyLevel;
+import com.social.backend.dto.PostComparisonResponse.Highlights;
+import com.social.backend.dto.PostComparisonResponse.PostComparisonItem;
 import com.social.backend.dto.StatisticsResponse;
 import com.social.backend.dto.StatisticsResponse.Keyword;
 import com.social.backend.dto.StatisticsResponse.LabelCount;
 import com.social.backend.dto.StatisticsResponse.Status;
 import com.social.backend.dto.StatisticsResponse.Trend;
 import com.social.backend.dto.StatisticsResponse.TrendPoint;
+import com.social.backend.service.PostComparisonService;
 import com.social.backend.service.StatisticsExportService;
 import com.social.backend.service.StatisticsExportService.Format;
 import com.social.backend.service.StatisticsService;
@@ -49,6 +54,7 @@ class StatisticsControllerTest {
 
     private static final String STATS_URL = "/api/statistics/posts/{postId}";
     private static final String EXPORT_URL = STATS_URL + "/export";
+    private static final String COMPARE_URL = "/api/statistics/compare";
     private static final byte[] FILE = "noi-dung".getBytes(StandardCharsets.UTF_8);
 
     private MockMvc mockMvc;
@@ -58,6 +64,9 @@ class StatisticsControllerTest {
 
     @Mock
     private StatisticsExportService statisticsExportService;
+
+    @Mock
+    private PostComparisonService postComparisonService;
 
     @Mock
     private UserLimitService userLimitService;
@@ -234,5 +243,58 @@ class StatisticsControllerTest {
                         containsString("filename=\"thong-ke-p-1_xy.csv\"")));
 
         verify(statisticsExportService).export(postId, "u1", Format.CSV);
+    }
+
+    @Test
+    @DisplayName("ST-API-014: So sánh bài viết khi chưa đăng nhập trả 401")
+    void shouldRejectCompareWithoutLogin() throws Exception {
+        mockMvc.perform(get(COMPARE_URL))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(postComparisonService);
+    }
+
+    @Test
+    @DisplayName("ST-API-015: So sánh bài viết trả JSON đúng cấu trúc và truyền đúng tham số lọc/sắp xếp")
+    void shouldReturnPostComparisonForLoggedInUser() throws Exception {
+        PostComparisonItem item = new PostComparisonItem(
+                "p1", "Bài viết gây tranh cãi", "https://www.threads.net/@u1/post/p1",
+                "TEXT_POST", "2026-04-05T10:00:00+0000",
+                42, 40, 10, 25.0, 2, 5.0,
+                18, 45.0, 5, 12.5, 17, 42.5,
+                2.5, 85.0, 75.6, ControversyLevel.HIGH, false
+        );
+        PostComparisonResponse response = new PostComparisonResponse(
+                5, 3, 2, 5, 5.0,
+                new Highlights(item, item, item, null),
+                List.of(item)
+        );
+        when(postComparisonService.compareUserPosts("u1", "toxic", "desc", 5)).thenReturn(response);
+
+        mockMvc.perform(get(COMPARE_URL)
+                        .param("sortBy", "toxic")
+                        .param("order", "desc")
+                        .param("minComments", "5")
+                        .session(userSession))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.totalPosts").value(5))
+                .andExpect(jsonPath("$.analyzedPosts").value(3))
+                .andExpect(jsonPath("$.unanalyzedPosts").value(2))
+                .andExpect(jsonPath("$.highlights.mostControversial.postId").value("p1"))
+                .andExpect(jsonPath("$.items[0].controversyScore").value(75.6))
+                .andExpect(jsonPath("$.items[0].controversyLevel").value("HIGH"))
+                .andExpect(jsonPath("$.items[0].toxicPercent").value(25.0))
+                .andExpect(jsonPath("$.items[0].netSentiment").value(2.5));
+    }
+
+    @Test
+    @DisplayName("ST-API-016: Tham số sortBy không hợp lệ trả 400")
+    void shouldRejectInvalidCompareParameters() throws Exception {
+        when(postComparisonService.compareUserPosts("u1", "bad", "desc", 0))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tiêu chí sắp xếp không hỗ trợ"));
+
+        mockMvc.perform(get(COMPARE_URL).param("sortBy", "bad").session(userSession))
+                .andExpect(status().isBadRequest());
     }
 }
