@@ -4,6 +4,7 @@ import com.social.e2e.base.BaseUiTest;
 import com.social.e2e.pages.StatisticsPage;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,7 +14,6 @@ class StatisticsExportUiTest extends BaseUiTest {
     @Test
     @DisplayName("Chuyển hướng về /login khi truy cập /statistics mà chưa đăng nhập")
     void shouldRedirectToLoginWhenUnauthenticated() {
-        Assumptions.assumeFalse(isAuthenticatedSession(), "Bỏ qua khi đã có phiên đăng nhập");
         openHashRoute("/statistics");
 
         waitForUrlContains("/login");
@@ -22,6 +22,7 @@ class StatisticsExportUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("user-auth")
     @DisplayName("[Đã đăng nhập] Hiển thị trang Thống kê Threads Post và các nút xuất báo cáo")
     void shouldDisplayStatisticsPageWhenAuthenticated() {
         Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");

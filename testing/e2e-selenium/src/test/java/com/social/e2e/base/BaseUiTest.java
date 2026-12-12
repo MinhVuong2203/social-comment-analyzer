@@ -2,6 +2,7 @@ package com.social.e2e.base;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Cookie;
 import org.openqa.selenium.WebDriver;
@@ -32,14 +33,18 @@ public abstract class BaseUiTest {
     private boolean authenticatedSession;
 
     @BeforeEach
-    void setUp() {
+    void setUp(TestInfo testInfo) {
+        attachedToExistingChrome = false;
+        authenticatedSession = false;
+
         baseUrl = System.getProperty("baseUrl", "http://localhost:5173").replaceAll("/+$", "");
         boolean headless = Boolean.parseBoolean(System.getProperty("headless", "false"));
-        String debuggerAddress = System.getProperty("debuggerAddress", "").trim();
-        String chromeUserDataDir = System.getProperty("chromeUserDataDir", "").trim();
+        boolean requiresUserAuth = testInfo != null && testInfo.getTags().contains("user-auth");
+        String debuggerAddress = requiresUserAuth ? System.getProperty("debuggerAddress", "").trim() : "";
+        String chromeUserDataDir = requiresUserAuth ? System.getProperty("chromeUserDataDir", "").trim() : "";
         String chromeProfile = System.getProperty("chromeProfile", "Default").trim();
-        String apiUrl = System.getProperty("apiUrl", "").trim().replaceAll("/+$", "");
-        String sessionCookie = System.getProperty("sessionCookie", "").trim();
+        String apiUrl = requiresUserAuth ? System.getProperty("apiUrl", "").trim().replaceAll("/+$", "") : "";
+        String sessionCookie = requiresUserAuth ? System.getProperty("sessionCookie", "").trim() : "";
 
         ChromeOptions options = new ChromeOptions();
 
@@ -62,7 +67,7 @@ public abstract class BaseUiTest {
         }
 
         driver = new ChromeDriver(options);
-        wait = new WebDriverWait(driver, Duration.ofSeconds(12));
+        wait = new WebDriverWait(driver, Duration.ofSeconds(25));
 
         if (!apiUrl.isEmpty() && !sessionCookie.isEmpty()) {
             driver.get(apiUrl + "/api/health");

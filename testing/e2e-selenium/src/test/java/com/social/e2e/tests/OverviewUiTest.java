@@ -4,6 +4,7 @@ import com.social.e2e.base.BaseUiTest;
 import com.social.e2e.pages.OverviewPage;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,7 +14,6 @@ class OverviewUiTest extends BaseUiTest {
     @Test
     @DisplayName("Chuyển hướng về /login khi truy cập /overview mà chưa đăng nhập")
     void shouldRedirectToLoginWhenUnauthenticated() {
-        Assumptions.assumeFalse(isAuthenticatedSession(), "Bỏ qua khi đã có phiên đăng nhập");
         openHashRoute("/overview");
 
         waitForUrlContains("/login");
@@ -22,6 +22,7 @@ class OverviewUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("user-auth")
     @DisplayName("[Đã đăng nhập] Hiển thị Overview: Summary, Sentiment và nút Quét & Phân tích")
     void shouldDisplayOverviewCardsWhenAuthenticated() {
         Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
