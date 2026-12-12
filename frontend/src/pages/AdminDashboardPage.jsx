@@ -23,7 +23,8 @@ import {
   Cpu,
   Zap,
   CheckCircle2,
-  Download
+  Download,
+  MessageSquareWarning
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -840,6 +841,24 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <ChevronRight size={15} className="text-[#94a3b8] group-hover:text-[#c0c1ff] group-hover:translate-x-0.5 transition" />
+          </button>
+
+          {/* Nav 3: Kiểm duyệt Phản hồi AI & Dataset */}
+          <button
+            onClick={() => navigate('/admin/feedback')}
+            className="w-full bg-[#1a1a2e] hover:bg-[#1e1e35] border border-white/10 hover:border-amber-400/50 rounded-lg p-2.5 flex items-center justify-between transition text-left group"
+          >
+            <div className="flex items-center space-x-2.5">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20 shrink-0">
+                <MessageSquareWarning size={16} />
+              </div>
+              <div>
+                <div className="font-semibold text-[12px] text-[#f1f5f9] group-hover:text-amber-300 transition">
+                  Phản hồi AI &amp; Dataset
+                </div>
+              </div>
+            </div>
+            <ChevronRight size={15} className="text-[#94a3b8] group-hover:text-amber-300 group-hover:translate-x-0.5 transition" />
           </button>
         </div>
 
