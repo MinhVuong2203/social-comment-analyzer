@@ -7,7 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import API_KEY, BATCH_SIZE, LABELS
 from .model_manager import ModelManager
-from .preprocessing import get_teencode_stats
+from .preprocessing import get_emoji_stats, get_teencode_stats
+from .segmenter import segmenter_info
 from .schemas import (
     PredictRequest,
     SinglePredictResponse,
@@ -34,8 +35,7 @@ async def lifespan(app: FastAPI):
     manager.load_models()
     yield
     # Giải phóng tài nguyên khi tắt server (nếu cần)
-    manager.models.clear()
-    manager.tokenizers.clear()
+    manager.unload()
 
 
 app = FastAPI(
@@ -65,6 +65,8 @@ def health():
             for name in LABELS
         },
         "teencode": get_teencode_stats(),
+        "emoji": get_emoji_stats(),
+        "segmenter": segmenter_info(),
     }
 
 

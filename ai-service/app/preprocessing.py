@@ -1,339 +1,368 @@
-import os
-import re
+"""
+Tiền xử lý bình luận tiếng Việt cho PhoBERT.
+
+Đây là bản port của pipeline `clean_text` + `segment_vietnamese` trong notebook huấn luyện
+(colab/Project1_social_comment_analyzer.ipynb, Cell 5 và Cell 6). Mọi thay đổi ở đây phải đi cùng
+thay đổi trong notebook (và train lại), nếu không văn bản lúc suy luận sẽ lệch so với lúc train.
+
+Thứ tự các bước (quan trọng):
+  1. HTML, Unicode NFC, [VSFC] giải mã ký hiệu riêng, xoá URL/email, [ViCTSD] tách câu dính
+  2. "3/" -> "ba que"
+  3. ALL-CAPS -> chữ thường, chuẩn hoá tiếng cười, rút gọn ký tự lặp
+  4. emoticon ASCII -> tiếng Việt (emoji.json)
+  5. teencode -> dạng chuẩn (teencode.json)
+  6. emoji Unicode -> tiếng Việt (emoji.json)
+  7. tách dấu câu dính chữ, gộp dấu câu lặp
+  Sau cùng: tách từ bằng VnCoreNLP (xem segmenter.py).
+"""
+import html
 import json
 import logging
-import zipfile
-import xml.etree.ElementTree as ET
+import re
+import unicodedata
+from collections import Counter
+from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Tuple, Optional
-try:
-    from pyvi import ViTokenizer
-except ImportError:
-    class ViTokenizer:
-        @staticmethod
-        def tokenize(text: str) -> str:
-            return text
+from typing import Any, Dict, Mapping, Optional, Tuple
 
-from .config import (
-    TEENCODE_JSON_PATH,
-    TEENCODE_EXCEL_PATH,
-    COLAB_EXCEL_PATH,
-)
+import emoji as emoji_lib
+
+from .config import EMOJI_JSON_PATH, TASK_CONFIG, TEENCODE_JSON_PATH, VSFC_NAME_TOKEN
+from .segmenter import get_segmenter
 
 logger = logging.getLogger("ai_service.preprocessing")
 
-# 1. Từ điển teencode dự phòng (khi không tìm thấy file json hoặc excel)
-DEFAULT_TEENCODE_DICT: Dict[str, str] = {
-    "ko": "không", "k": "không", "kh": "không", "hok": "không", "hong": "không",
-    "dc": "được", "dk": "được", "đc": "được",
-    "vs": "với", "j": "gì", "r": "rồi", "cx": "cũng",
-    "thik": "thích", "thjx": "thích", "mik": "mình",
-    "t": "tao", "m": "mày", "ae": "anh em",
-    "ng": "người", "ntn": "như thế nào", "sao": "sao",
-    "đt": "điện thoại", "fb": "facebook", "ib": "nhắn tin",
-    "bt": "bình thường",
-}
-
-# Các biến lưu trữ toàn cục trong bộ nhớ
-TEENCODE_SINGLE: Dict[str, str] = dict(DEFAULT_TEENCODE_DICT)
-TEENCODE_MULTI: Dict[str, str] = {}
-TEENCODE_MULTI_REGEX: Optional[re.Pattern] = None
-TEENCODE_SOURCE: str = "default_fallback"
+# ---------------------------------------------------------------------------
+# Từ điển (nạp từ JSON sinh bởi scripts/build_dictionaries.py)
+# ---------------------------------------------------------------------------
+TEENCODE: Dict[str, str] = {}
+TEENCODE_RE: Optional[re.Pattern] = None
+TEENCODE_SOURCE: str = ""
+TEENCODE_MD5: Optional[str] = None  # mã băm teencode.xlsx đã dùng để sinh JSON
+TEENCODE_EXCLUDED: frozenset = frozenset()
+EMOJI_MD5: Optional[str] = None
+EMOJI_VI: Dict[str, str] = {}
+EMOTICON_VI: Dict[str, str] = {}
+EMOTICON_RE: Optional[re.Pattern] = None
+EMOJI_SOURCE: str = ""
+EMOJI_UNMAPPED: Counter = Counter()
 
 
-def _parse_xlsx_raw(file_path: Path):
-    """
-    Đọc dữ liệu bảng tính từ file .xlsx bằng chuẩn zipfile + ElementTree.
-    Không phụ thuộc vào thư viện ngoài như openpyxl hay pandas.
-    """
-    with zipfile.ZipFile(file_path) as z:
-        shared_strings = []
-        if "xl/sharedStrings.xml" in z.namelist():
-            tree = ET.fromstring(z.read("xl/sharedStrings.xml"))
-            for si in tree.findall("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}si"):
-                text_runs = [
-                    r.text
-                    for r in si.iter("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t")
-                    if r.text
-                ]
-                shared_strings.append("".join(text_runs))
-
-        sheet = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
-        ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-
-        rows_data = []
-        for row in sheet.iter(f"{ns}row"):
-            row_dict = {}
-            for c in row.iter(f"{ns}c"):
-                r = c.attrib.get("r", "")
-                m = re.match(r"([A-Z]+)", r)
-                if not m:
-                    continue
-                col_letter = m.group(1)
-                t = c.attrib.get("t", "")
-                v = c.find(f"{ns}v")
-                val = v.text if v is not None else ""
-                if t == "s" and val.isdigit():
-                    val = shared_strings[int(val)]
-                row_dict[col_letter] = val
-            if row_dict:
-                rows_data.append(row_dict)
-    return rows_data
+def _teencode_pattern(key: str) -> str:
+    p = re.escape(key).replace(r"\ ", r"\s+")
+    if not key[-1].isalnum():
+        p += re.escape(key[-1]) + "*"
+    return p
 
 
-def build_teencode_from_excel(excel_path: Path) -> Tuple[Dict[str, str], Dict[str, str]]:
-    """
-    Trích xuất và chuẩn hóa các cặp teencode -> từ chuẩn từ file Excel.
-    Phân loại thành:
-      - single_words: từ đơn (tra O(1) qua dict lookup)
-      - multi_words: cụm từ ghép (thay thế qua unified regex)
-    """
-    rows = _parse_xlsx_raw(excel_path)
-    single_words = dict(DEFAULT_TEENCODE_DICT)
-    multi_words = {}
-    skip_tc = {"w / l", "buff / nerf", "w/l", "buff/nerf"}
-
-    for r in rows[1:]:
-        tc = r.get("B", "").strip().lower()
-        nghia = r.get("C", "").strip()
-        norm = r.get("D", "").strip()
-
-        if not tc or tc in skip_tc:
-            continue
-
-        # Ưu tiên cột "Dạng chuẩn hóa", nếu trống lấy "Nghĩa"
-        val = norm if norm else nghia
-        if not val:
-            continue
-
-        # Làm sạch chú thích ngữ cảnh trong ngoặc đơn nếu có (vd: "với ơi (nhấn)" -> "với ơi")
-        val_clean = re.sub(r"\(.*?\)", "", val).strip()
-
-        # Nếu có nhiều nghĩa ngăn cách bằng '/', ưu tiên nghĩa tiếng Việt chuẩn
-        if "/" in val_clean:
-            parts = [p.strip() for p in val_clean.split("/") if p.strip()]
-            if len(parts) > 1 and re.search(r"[à-ỹ]", parts[1]) and not re.search(r"[à-ỹ]", parts[0]):
-                val_clean = parts[1]
-            else:
-                val_clean = parts[0]
-
-        # Xóa dấu chấm phân tách hàng nghìn trong số tiền (vd: 100.000đ -> 100000đ)
-        # để tránh bị PhoBERT nhận nhầm thành dấu chấm kết thúc câu
-        val_clean = re.sub(r"(\d+)\.(\d+)", r"\1\2", val_clean)
-
-        clean_target = val_clean.lower().strip()
-        if not clean_target:
-            continue
-
-        # Chuẩn hóa biểu tượng cảm xúc cười lớn :)) =))
-        if ":))" in tc or "=))" in tc:
-            clean_target = "cười lớn"
-
-        keys = [k.strip().lower() for k in tc.split("/") if k.strip()]
-        for k in keys:
-            if k == clean_target:
-                continue
-            # Bỏ qua các ký tự đơn lẻ gây nhiễu
-            if len(k) == 1 and k in ["w", "l"]:
-                continue
-
-            if " " in k:
-                multi_words[k] = clean_target
-            else:
-                single_words[k] = clean_target
-
-    return single_words, multi_words
+def _emoticon_pattern(k: str) -> str:
+    p = re.escape(k)
+    if not k[-1].isalnum():
+        p += re.escape(k[-1]) + "*"  # ":)))" , ":((((" , "^^^^"
+    pre = r"(?<!\w)" if k[0].isalnum() else r"(?<!\d)"  # không bắt giờ/tỉ lệ kiểu 8:30, 2:3
+    post = r"(?!\w)" if k[-1].isalnum() else ""
+    return pre + p + post
 
 
-def _compile_multi_regex(multi_words: Dict[str, str]) -> Optional[re.Pattern]:
-    """Biên dịch regex tổng hợp cho tất cả cụm từ teencode nhiều từ theo thứ tự độ dài giảm dần."""
-    if not multi_words:
-        return None
-    sorted_phrases = sorted(multi_words.keys(), key=lambda x: len(x), reverse=True)
-    pattern_str = r"(?<!\w)(" + "|".join(re.escape(p) for p in sorted_phrases) + r")(?!\w)"
-    return re.compile(pattern_str)
+def _read_json(path: Path, what: str) -> dict:
+    if not path.exists():
+        raise RuntimeError(
+            f"Không tìm thấy từ điển {what}: {path}. "
+            "Sinh lại từ file xlsx bằng: python scripts/build_dictionaries.py"
+        )
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
-def load_teencode_dict():
-    """
-    Nạp từ điển teencode vào bộ nhớ.
-    Ưu tiên tải từ file cache JSON (siêu nhanh ~1ms).
-    Nếu file Excel mới hơn hoặc JSON chưa có, tự động phân tích Excel và cập nhật cache JSON.
-    """
-    global TEENCODE_SINGLE, TEENCODE_MULTI, TEENCODE_MULTI_REGEX, TEENCODE_SOURCE
+def load_dictionaries() -> None:
+    """Nạp (hoặc nạp lại) teencode.json và emoji.json vào bộ nhớ và biên dịch regex."""
+    global TEENCODE, TEENCODE_RE, TEENCODE_SOURCE, TEENCODE_MD5, TEENCODE_EXCLUDED
+    global EMOJI_VI, EMOTICON_VI, EMOTICON_RE, EMOJI_SOURCE, EMOJI_MD5
 
-    excel_path = None
-    if TEENCODE_EXCEL_PATH.exists():
-        excel_path = TEENCODE_EXCEL_PATH
-    elif COLAB_EXCEL_PATH.exists():
-        excel_path = COLAB_EXCEL_PATH
+    tc = _read_json(TEENCODE_JSON_PATH, "teencode")
+    mapping: Dict[str, str] = {}
+    mapping.update(tc.get("single_words", {}))
+    mapping.update(tc.get("multi_words", {}))
+    TEENCODE = mapping
+    TEENCODE_RE = (
+        re.compile(
+            r"(?<!\w)(?:" + "|".join(_teencode_pattern(k) for k in sorted(mapping, key=len, reverse=True)) + r")(?!\w)",
+            re.IGNORECASE,
+        )
+        if mapping
+        else None
+    )
+    tc_meta = tc.get("_meta", {})
+    TEENCODE_MD5 = tc_meta.get("source_md5")
+    TEENCODE_EXCLUDED = frozenset(tc_meta.get("excluded_keys", []))
+    TEENCODE_SOURCE = f"json ({TEENCODE_JSON_PATH.name}, xlsx md5 {TEENCODE_MD5 or '?'})"
 
-    json_path = TEENCODE_JSON_PATH
+    em = _read_json(EMOJI_JSON_PATH, "emoji")
+    EMOJI_VI = dict(em.get("emoji", {}))
+    EMOTICON_VI = dict(em.get("emoticon", {}))
+    EMOTICON_RE = (
+        re.compile(
+            "|".join(_emoticon_pattern(k) for k in sorted(EMOTICON_VI, key=len, reverse=True)), re.IGNORECASE
+        )
+        if EMOTICON_VI
+        else None
+    )
+    EMOJI_MD5 = em.get("_meta", {}).get("source_md5")
+    EMOJI_SOURCE = f"json ({EMOJI_JSON_PATH.name}, xlsx md5 {EMOJI_MD5 or '?'})"
 
-    # Kiểm tra xem cần cập nhật từ Excel hay không
-    need_build_from_excel = False
-    if excel_path and excel_path.exists():
-        if not json_path.exists():
-            need_build_from_excel = True
-        elif excel_path.stat().st_mtime > json_path.stat().st_mtime:
-            need_build_from_excel = True
-
-    if need_build_from_excel and excel_path:
-        logger.info(f"Đang nạp và biên dịch từ điển teencode từ Excel: {excel_path}...")
-        try:
-            single_w, multi_w = build_teencode_from_excel(excel_path)
-            TEENCODE_SINGLE = single_w
-            TEENCODE_MULTI = multi_w
-            TEENCODE_MULTI_REGEX = _compile_multi_regex(multi_w)
-            TEENCODE_SOURCE = f"excel ({excel_path.name})"
-
-            # Lưu cache ra file JSON để các lần khởi động tiếp theo nạp tức thì
-            try:
-                json_path.parent.mkdir(parents=True, exist_ok=True)
-                with open(json_path, "w", encoding="utf-8") as f:
-                    json.dump(
-                        {"single_words": single_w, "multi_words": multi_w},
-                        f,
-                        ensure_ascii=False,
-                        indent=2,
-                    )
-                logger.info(f"Đã lưu cache từ điển teencode ra: {json_path}")
-            except Exception as e:
-                logger.warning(f"Không thể ghi cache {json_path}: {e}")
-
-            logger.info(
-                f"Nạp thành công teencode: {len(single_w)} từ đơn, {len(multi_w)} cụm từ."
-            )
-            return
-        except Exception as e:
-            logger.error(f"Lỗi khi đọc file Excel {excel_path}: {e}. Đang thử nạp từ JSON...")
-
-    # Tải từ JSON cache nếu có sẵn
-    if json_path.exists():
-        try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            single_w = data.get("single_words", {})
-            multi_w = data.get("multi_words", {})
-
-            # Hợp nhất với fallback mặc định
-            merged_single = dict(DEFAULT_TEENCODE_DICT)
-            merged_single.update(single_w)
-
-            TEENCODE_SINGLE = merged_single
-            TEENCODE_MULTI = multi_w
-            TEENCODE_MULTI_REGEX = _compile_multi_regex(multi_w)
-            TEENCODE_SOURCE = f"json ({json_path.name})"
-            logger.info(
-                f"Đã nạp nhanh teencode từ JSON: {len(TEENCODE_SINGLE)} từ đơn, {len(TEENCODE_MULTI)} cụm từ."
-            )
-            return
-        except Exception as e:
-            logger.error(f"Lỗi khi nạp teencode từ JSON {json_path}: {e}")
-
-    # Fallback mặc định
-    TEENCODE_SINGLE = dict(DEFAULT_TEENCODE_DICT)
-    TEENCODE_MULTI = {}
-    TEENCODE_MULTI_REGEX = None
-    TEENCODE_SOURCE = "default_fallback"
-    logger.warning("Sử dụng từ điển teencode mặc định (fallback).")
+    logger.info(
+        "Đã nạp từ điển: %d teencode, %d emoji, %d emoticon.", len(TEENCODE), len(EMOJI_VI), len(EMOTICON_VI)
+    )
 
 
-# Nạp từ điển ngay khi import module
-load_teencode_dict()
+def reload_teencode() -> None:
+    """Nạp lại từ điển mà không cần restart service (giữ tên cũ để tương thích)."""
+    load_dictionaries()
 
 
-def reload_teencode():
-    """Hàm tiện ích reload từ điển teencode mà không cần restart service."""
-    load_teencode_dict()
-
-
-def get_teencode_stats() -> Dict[str, any]:
-    """Lấy số liệu thống kê từ điển teencode đang hoạt động."""
+def get_teencode_stats() -> Dict[str, Any]:
+    single = sum(1 for k in TEENCODE if not re.search(r"\s", k))
     return {
         "source": TEENCODE_SOURCE,
-        "single_words_count": len(TEENCODE_SINGLE),
-        "multi_words_count": len(TEENCODE_MULTI),
-        "total_terms": len(TEENCODE_SINGLE) + len(TEENCODE_MULTI),
+        "single_words_count": single,
+        "multi_words_count": len(TEENCODE) - single,
+        "total_terms": len(TEENCODE),
     }
 
 
-def replace_teencode(text: str) -> str:
+def get_emoji_stats() -> Dict[str, Any]:
+    return {
+        "source": EMOJI_SOURCE,
+        "emoji_count": len(EMOJI_VI),
+        "emoticon_count": len(EMOTICON_VI),
+    }
+
+
+load_dictionaries()
+
+
+# ---------------------------------------------------------------------------
+# Các quy tắc làm sạch
+# ---------------------------------------------------------------------------
+LAUGH_RULES = [
+    (re.compile(r"(?<!\w)k{3,}(?!\w)", re.IGNORECASE), "kkk"),
+    (re.compile(r"(?<!\w)h[aá](?:\s?h[aá])+h?(?!\w)", re.IGNORECASE), "haha"),
+    (re.compile(r"(?<!\w)hi(?:\s?hi)+i*(?!\w)", re.IGNORECASE), "hihi"),
+    (re.compile(r"(?<!\w)he(?:\s?he)+(?!\w)", re.IGNORECASE), "hehe"),
+    (re.compile(r"(?<!\w)ka(?:ka)+a*(?!\w)", re.IGNORECASE), "kaka"),
+]
+
+_EMOJI_MOD_RE = re.compile("[︎️\U0001F3FB-\U0001F3FF‍♀♂]")
+
+
+def _emoji_base(e: str) -> str:
+    return _EMOJI_MOD_RE.sub("", str(e).strip()) or str(e).strip()
+
+
+def _teencode_sub(m: re.Match) -> str:
+    key = re.sub(r"\s+", " ", m.group()).lower()
+    while key and key not in TEENCODE:
+        key = key[:-1]
+    return TEENCODE.get(key, m.group())
+
+
+def _emoticon_sub(m: re.Match) -> str:
+    key = m.group().lower()
+    while key and key not in EMOTICON_VI:
+        key = key[:-1]
+    return f" {EMOTICON_VI[key]} " if key else m.group()
+
+
+def _lower_allcaps(m: re.Match) -> str:
+    w = m.group()
+    return w.lower() if len(w) > 1 and w.isupper() else w
+
+
+def normalize_emoji(text: str, use_emoji: bool = True) -> str:
+    """Bật: emoji -> tên tiếng Việt trong emoji.json (emoji giống nhau liền nhau chỉ giữ 1 lần).
+    Tắt: xoá emoji (PhoBERT không có emoji trong từ điển)."""
+    found = emoji_lib.emoji_list(text)
+    if not found:
+        return text
+    out, last_end, prev = [], 0, None
+    for item in found:
+        gap = text[last_end:item["match_start"]]
+        if gap.strip():
+            prev = None
+        out.append(gap)
+        base = _emoji_base(item["emoji"])
+        if use_emoji and base != prev:
+            word = EMOJI_VI.get(base)
+            if word is None:
+                EMOJI_UNMAPPED[base] += 1
+            out.append(f" {word} " if word else " ")
+        else:
+            out.append(" ")
+        prev = base
+        last_end = item["match_end"]
+    out.append(text[last_end:])
+    return "".join(out)
+
+
+# --- Giải mã ký hiệu đặc biệt của UIT-VSFC (chỉ bật cho tác vụ sentiment) ---
+VSFC_EMOTICON_CODES = {
+    "colonsmilesmile": ":))", "colonsmallsmile": ":)", "colonbigsmile": ":D", "colonsmile": ":)",
+    "colonsadcolon": ":(", "colonsad": ":(", "colonlovelove": "<3", "colonlove": "<3",
+    "colondoublesurprise": ":o", "colonsurprise": ":o", "colonhihi": "^^", "coloncontemn": ":/",
+    "coloncolon": " ", "coloncc": " ",
+}
+VSFC_EMOTICON_RE = re.compile("|".join(sorted(VSFC_EMOTICON_CODES, key=len, reverse=True)))
+VSFC_SPECIAL_RULES = [
+    (re.compile(r"wzjwz\d+"), f" {VSFC_NAME_TOKEN} "),
+    (re.compile(r"cplusplus"), "cpp"),  # không dùng "c++" vì teencode sẽ đổi nhầm chữ "c"
+    (re.compile(r"dotnet"), "dotnet "),  # giữ nguyên tên công nghệ (chặn luật "dot" -> ".")
+    (re.compile(r"(?<!\w)vdotv(?!\w)"), "vân vân"),
+    (re.compile(r"dotdotdot"), "..."),
+    (re.compile(r"doubledot"), ":"),
+    (re.compile(r"fraction"), "/"),
+    (re.compile(r"(?<!\w)dot(?!net)|(?<=\w)dot(?=\w)"), "."),
+]
+
+
+def decode_vsfc(text: str) -> str:
+    text = VSFC_EMOTICON_RE.sub(lambda m: f" {VSFC_EMOTICON_CODES[m.group()]} ", text)
+    for pattern, repl in VSFC_SPECIAL_RULES:
+        text = pattern.sub(repl, text)
+    return text
+
+
+# --- Dấu câu / từ dính ---
+_PUNCT_RE = re.compile(r"([!?.,;:()\x22\x27“”—–•●])")
+
+
+def split_punct(text: str, protect_numbers: bool = False) -> str:
+    if not protect_numbers:
+        return _PUNCT_RE.sub(r" \1 ", text)
+
+    def rep(m: re.Match) -> str:
+        i, ch = m.start(), m.group()
+        if ch in ".,:" and 0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit():
+            return ch  # 4.0 | 1,5 | 11:55 giữ nguyên
+        return f" {ch} "
+
+    return _PUNCT_RE.sub(rep, text)
+
+
+def split_glued_words(text: str) -> str:
+    """Tách câu bị dính do mất xuống dòng: 'bạnNgười' -> 'bạn Người', '19Chúc' -> '19 Chúc' (giữ 'iPhone')."""
+
+    def fix(m: re.Match) -> str:
+        w, parts, last = m.group(), [], 0
+        for i in range(1, len(w) - 1):
+            if w[i].isupper() and w[i + 1].islower() and (
+                w[i - 1].isdigit() or (i >= 2 and w[i - 1].islower() and w[i - 2].islower())
+            ):
+                parts.append(w[last:i])
+                last = i
+        parts.append(w[last:])
+        return " ".join(parts)
+
+    return re.sub(r"\w+", fix, text)
+
+
+def task_options(task: Optional[str]) -> Dict[str, Any]:
+    """Cấu hình tiền xử lý mặc định của một tác vụ (khớp khối TASKS của notebook)."""
+    cfg = TASK_CONFIG.get(task or "")
+    base = {"protect_numbers": False, "vsfc_decode": False, "split_glued": False}
+    if cfg:
+        base.update(cfg["preprocessing"])
+    return base
+
+
+def clean_text(
+    text: Any,
+    task: Optional[str] = None,
+    use_teencode: Optional[bool] = None,
+    use_emoji: Optional[bool] = None,
+    options: Optional[Mapping[str, Any]] = None,
+) -> str:
     """
-    Thay thế các từ và cụm từ teencode / lóng thành tiếng Việt chuẩn.
-    Quy trình:
-      1. Chuẩn hóa biểu tượng cười như :)), :))), =)) thành 'cười lớn'
-      2. Thay thế cụm từ ghép (multi-word) qua unified regex
-      3. Thay thế từ đơn (single-word) qua hash table tra cứu O(1)
-    """
-    if not text:
-        return ""
+    Làm sạch một bình luận theo đúng pipeline lúc train của `task`.
 
-    # 1. Chuẩn hóa biểu tượng cảm xúc dạng ký tự (:)), :))), =)), v.v.)
-    text = re.sub(r"[:=]\)+", " cười lớn ", text)
-
-    # 2. Thay thế cụm từ teencode nhiều từ (vd: 'not ok' -> 'không ổn', 'ảo ma canada' -> 'ảo tưởng cực độ')
-    if TEENCODE_MULTI_REGEX is not None:
-        text = TEENCODE_MULTI_REGEX.sub(lambda m: TEENCODE_MULTI[m.group(0)], text)
-
-    # 3. Thay thế từ đơn teencode (vd: 'ko' -> 'không', 'iu' -> 'yêu', 'stress' -> 'căng thẳng')
-    words = text.split()
-    return " ".join([TEENCODE_SINGLE.get(w, w) for w in words])
-
-
-def clean_text(text: str) -> str:
-    """
-    Tiền xử lý chuỗi văn bản bình luận tiếng Việt trước khi đưa vào PhoBERT.
-    Pipeline chuẩn:
-      1. Chuyển chữ thường (lowercase)
-      2. Xóa liên kết (URL)
-      3. Xóa @mention và #hashtag
-      4. Tách khoảng trắng quanh dấu câu . , ? ! để từ dính dấu câu (vd: 'ko,', 'ngon!') được nhận dạng đúng
-      5. Rút gọn ký tự lặp quá 2 lần (vd: 'ngonnnn' -> 'ngon', 'quáaa' -> 'quá')
-      6. Rút gọn dấu câu spam (vd: '???' -> '?', '!!!!' -> '!')
-      7. Chuẩn hóa teencode & tiếng lóng (áp dụng từ điển teencode.xlsx)
-      8. Lọc ký tự lạ/rác, chỉ giữ chữ cái, chữ số tiếng Việt và các dấu . , ? !
-      9. Chuẩn hóa khoảng trắng quanh dấu câu và khoảng trắng thừa
-      10. Phân đoạn từ tiếng Việt với ViTokenizer.tokenize() theo chuẩn PhoBERT
+    - `task=None`: dùng cấu hình chung (không có quy tắc riêng của ViCTSD/VSFC).
+    - `options`: ghi đè các cờ `protect_numbers` / `vsfc_decode` / `split_glued` (lấy từ task_meta.json).
+    - `use_teencode` / `use_emoji`: None -> mặc định của tác vụ (đều bật).
+    Kết quả CHƯA tách từ; dùng `prepare_text()` để có chuỗi đưa vào tokenizer.
     """
     if not isinstance(text, str):
         return ""
 
-    # 1. Chuyển chữ thường
-    text = text.lower()
+    opts = task_options(task)
+    if options:
+        opts.update({k: bool(v) for k, v in options.items() if k in opts})
+    task_cfg = TASK_CONFIG.get(task or "", {})
+    if use_teencode is None:
+        use_teencode = task_cfg.get("use_teencode", True)
+    if use_emoji is None:
+        use_emoji = task_cfg.get("use_emoji", True)
 
-    # 2. Xóa URL
-    text = re.sub(r"https?://\S+|www\.\S+", "", text)
+    # 1. HTML + Unicode NFC (+ giải mã VSFC), URL, email
+    text = html.unescape(text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = unicodedata.normalize("NFC", text)
+    if opts["vsfc_decode"]:
+        text = decode_vsfc(text)
+    text = re.sub(r"https?://\S+|www\.\S+", " ", text)
+    text = re.sub(r"\S+@\S+\.\S+", " ", text)
+    if opts["split_glued"]:
+        text = split_glued_words(text)
 
-    # 3. Xóa mention (@username) và hashtag (#tag)
-    text = re.sub(r"[@#]\w+", "", text)
+    # 2. Tiếng lóng "3/" -> "ba que" (không đụng ngày tháng/phân số như 3/4)
+    text = re.sub(r"(?<!\w)3/(?!\d)", " ba que ", text)
 
-    # 4. Tách khoảng trắng quanh dấu câu trước để từ teencode dính liền dấu câu (vd: 'hay quá,iu ghê') được tách rời
-    text = re.sub(r"\s*([.,?!])\s*", r" \1 ", text)
+    # 3. ALL-CAPS -> thường; chuẩn hoá tiếng cười; "ccc" -> "cc"; rút gọn ký tự CHỮ lặp
+    text = re.sub(r"\w+", _lower_allcaps, text)
+    for pattern, repl in LAUGH_RULES:
+        text = pattern.sub(f" {repl} ", text)
+    text = re.sub(r"(?<!\w)[cC]{3,}(?!\w)", "cc", text)
+    text = re.sub(r"(?!(?<!\w)kkk(?!\w))([^\W\d_])\1{2,}", r"\1", text)
 
-    # 5. Xử lý kéo dài nguyên âm tiếng Việt có dấu (vd: 'quáaa' -> 'quá', 'ghêeee' -> 'ghê')
-    text = re.sub(r"([áàảãạ])a+", r"\1", text)
-    text = re.sub(r"([êếềểễệ])e+", r"\1", text)
-    text = re.sub(r"([ôốồổỗộ])o+", r"\1", text)
-    text = re.sub(r"([úùủũụ])u+", r"\1", text)
-    text = re.sub(r"([íìỉĩị])i+", r"\1", text)
-    # Rút gọn ký tự lặp quá 2 lần (vd: 'ngonnnn' -> 'ngon', 'điiii' -> 'đi')
-    text = re.sub(r"([a-zà-ỹ])\1{2,}", r"\1", text)
+    # 4. Emoticon ASCII -> tiếng Việt (trước teencode để teencode không đổi nhầm ký tự trong emoticon)
+    if use_emoji and EMOTICON_RE is not None:
+        text = EMOTICON_RE.sub(_emoticon_sub, text)
 
-    # 6. Rút gọn dấu câu bị spam lặp lại
-    text = re.sub(r"([.?!])\1+", r"\1", text)
+    # 5. Teencode
+    if use_teencode and TEENCODE_RE is not None:
+        text = TEENCODE_RE.sub(_teencode_sub, text)
 
-    # 7. Chuẩn hóa teencode
-    text = replace_teencode(text)
+    # 6. Emoji Unicode -> tiếng Việt (SAU teencode để teencode không sửa nhầm tên emoji)
+    text = normalize_emoji(text, use_emoji=use_emoji)
 
-    # 8. Xóa ký tự lạ/rác, NHƯNG GIỮ LẠI: chữ, số, tiếng Việt và các dấu . , ? !
-    text = re.sub(r"[^0-9a-zà-ỹ\s.,?!]", " ", text)
-
-    # 9. Tách khoảng trắng quanh dấu câu & chuẩn hóa khoảng trắng thừa
-    text = re.sub(r"\s*([.,?!])\s*", r" \1 ", text)
+    # 7. Tách dấu câu dính chữ, gộp dấu câu lặp
+    text = split_punct(text, protect_numbers=opts["protect_numbers"])
+    text = re.sub(r"([!?.,])(?:\s*\1)+", r"\1", text)
     text = re.sub(r"\s+", " ", text).strip()
-
-    # 10. TÁCH TỪ TIẾNG VIỆT (Bắt buộc chuẩn theo PhoBERT)
-    text = ViTokenizer.tokenize(text)
-
     return text
+
+
+# ---------------------------------------------------------------------------
+# Tách từ
+# ---------------------------------------------------------------------------
+@lru_cache(maxsize=4096)
+def segment_vietnamese(text: str) -> str:
+    """Tách từ bằng VnCoreNLP (hoặc pyvi dự phòng). Lỗi -> trả nguyên văn, giống notebook."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    try:
+        return get_segmenter().segment(text)
+    except Exception as e:  # noqa: BLE001 - notebook cũng nuốt mọi lỗi và trả lại văn bản gốc
+        logger.warning("Tách từ thất bại, dùng văn bản chưa tách: %s", e)
+        return text
+
+
+def prepare_text(
+    text: Any,
+    task: Optional[str] = None,
+    use_teencode: Optional[bool] = None,
+    use_emoji: Optional[bool] = None,
+    options: Optional[Mapping[str, Any]] = None,
+) -> str:
+    """clean_text -> tách từ. Đây là chuỗi đưa thẳng vào tokenizer PhoBERT (rỗng -> '.')."""
+    cleaned = clean_text(text, task, use_teencode, use_emoji, options)
+    return segment_vietnamese(cleaned) or "."
