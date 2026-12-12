@@ -96,6 +96,19 @@
 			<version>5.4.1</version>
 		</dependency>
 
+		<!-- Integration Test: In-memory Database (PostgreSQL compatibility mode) & HTTP Mock Server -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>3.10.0</version>
+			<scope>test</scope>
+		</dependency>
+
 	</dependencies>
 
 	<build>

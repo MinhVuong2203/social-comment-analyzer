@@ -2,6 +2,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mockReplies, mockPosts } from '../utils/mockData';
 import ReplyCard, { checkThresholdExceeded, getHateSpeechInfo } from '../components/comments/ReplyCard';
+import FeedbackModal from '../components/comments/FeedbackModal';
+import { feedbackService } from '../services/feedbackService';
+import { useToast } from '../context/ToastContext';
 import { apiService } from '../services/apiService';
 import { getUserSettings, getLocalUserSettings } from '../services/settingsService';
 import { useAuth } from '../context/AuthContext';
@@ -102,6 +105,50 @@ export default function CommentsPage() {
   const [analyzingId,    setAnalyzingId] = useState(null);
   const [statusMsg,      setStatusMsg]   = useState('');
   const [isMockMode,     setIsMockMode]  = useState(false);
+  const [feedbackMap,    setFeedbackMap] = useState({});
+  const [reportingTarget,setReportingTarget] = useState(null);
+  const toast = useToast();
+
+  // ── Lấy danh sách góp ý nhãn sai đã gửi của user cho bài viết hiện tại ──
+  useEffect(() => {
+    if (!selectedPostId || String(selectedPostId).startsWith('post_') || isMockMode) {
+      setFeedbackMap({});
+      return;
+    }
+    let mounted = true;
+    feedbackService.getMyFeedbacks(selectedPostId).then((list) => {
+      if (!mounted || !Array.isArray(list)) return;
+      const map = {};
+      list.forEach((fb) => {
+        map[String(fb.threadsCommentId)] = fb;
+      });
+      setFeedbackMap(map);
+    });
+    return () => { mounted = false; };
+  }, [selectedPostId, isMockMode]);
+
+  const handleSubmitFeedback = async (payload) => {
+    if (String(selectedPostId).startsWith('post_') || isMockMode) {
+      const mockSaved = {
+        ...payload,
+        id: Date.now(),
+        status: 'PENDING',
+      };
+      setFeedbackMap((prev) => ({
+        ...prev,
+        [String(payload.threadsCommentId)]: mockSaved,
+      }));
+      toast?.success?.('Đã ghi nhận góp ý nhãn sai (Chế độ demo)');
+      return;
+    }
+
+    const saved = await feedbackService.submitFeedback(payload);
+    setFeedbackMap((prev) => ({
+      ...prev,
+      [String(saved.threadsCommentId)]: saved,
+    }));
+    toast?.success?.('Đã gửi góp ý nhãn sai. Cảm ơn bạn đã giúp cải thiện PhoBERT!');
+  };
 
   // ── Đồng bộ cài đặt ngưỡng cảnh báo từ SettingsPage (qua API và event) ──
   useEffect(() => {
@@ -936,6 +983,10 @@ export default function CommentsPage() {
               isAnalyzing={isAnalyzing || analyzingId === item.id}
               analyzingId={analyzingId}
               thresholds={thresholds}
+              feedbackMap={feedbackMap}
+              onReportWrong={(targetReply, existingFeedback) =>
+                setReportingTarget({ reply: targetReply, existingFeedback })
+              }
             />
           ))}
         </div>
@@ -976,6 +1027,15 @@ export default function CommentsPage() {
         <span className="ct-stat" style={{ color: '#f59e0b' }}>Offensive: {stats.offensiveCount}</span>
         <span className="ct-stat" style={{ color: '#ef4444' }}>Hate: {stats.hateCount}</span>
       </div>
+
+      <FeedbackModal
+        isOpen={Boolean(reportingTarget)}
+        reply={reportingTarget?.reply}
+        postId={selectedPostId}
+        existingFeedback={reportingTarget?.existingFeedback}
+        onClose={() => setReportingTarget(null)}
+        onSubmit={handleSubmitFeedback}
+      />
 
     </div>
   );

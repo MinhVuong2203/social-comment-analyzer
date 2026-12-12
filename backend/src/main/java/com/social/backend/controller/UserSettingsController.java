@@ -102,7 +102,7 @@ public class UserSettingsController {
             }
         }
 
-        // Lưu vào DB
+        // Lưu vào DB (ưu tiên cú pháp UPSERT của PostgreSQL, fallback ANSI UPDATE/INSERT cho H2)
         try {
             jdbcTemplate.update(
                 "INSERT INTO user_settings (threads_user_id, theme, toxic_threshold, hate_threshold, sentiment_threshold, updated_at) " +
@@ -120,7 +120,30 @@ public class UserSettingsController {
                 current.get("sentimentThreshold")
             );
         } catch (Exception e) {
-            log.warn("Lỗi lưu user_settings: {}", e.getMessage());
+            try {
+                int updated = jdbcTemplate.update(
+                    "UPDATE user_settings SET theme = ?, toxic_threshold = ?, hate_threshold = ?, sentiment_threshold = ?, updated_at = NOW() " +
+                    "WHERE threads_user_id = ?",
+                    current.get("theme"),
+                    current.get("toxicThreshold"),
+                    current.get("hateThreshold"),
+                    current.get("sentimentThreshold"),
+                    userId
+                );
+                if (updated == 0) {
+                    jdbcTemplate.update(
+                        "INSERT INTO user_settings (threads_user_id, theme, toxic_threshold, hate_threshold, sentiment_threshold, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, NOW())",
+                        userId,
+                        current.get("theme"),
+                        current.get("toxicThreshold"),
+                        current.get("hateThreshold"),
+                        current.get("sentimentThreshold")
+                    );
+                }
+            } catch (Exception fallbackEx) {
+                log.warn("Lỗi lưu user_settings: {}", fallbackEx.getMessage());
+            }
         }
 
         current.put("isVip", isVip);
