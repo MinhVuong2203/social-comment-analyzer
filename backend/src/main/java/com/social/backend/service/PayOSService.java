@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,15 @@ public class PayOSService {
     private final ObjectMapper objectMapper;
 
     public PayOSService(RestClient.Builder restClientBuilder) {
-        this.restClient = restClientBuilder.baseUrl(PAYOS_API_BASE).build();
+        this(restClientBuilder, PAYOS_API_BASE);
+    }
+
+    @Autowired
+    public PayOSService(
+            RestClient.Builder restClientBuilder,
+            @Value("${payos.api-base:https://api-merchant.payos.vn}") String apiBase
+    ) {
+        this.restClient = restClientBuilder.baseUrl(apiBase).build();
         this.objectMapper = JsonMapper.builder().build();
     }
 
