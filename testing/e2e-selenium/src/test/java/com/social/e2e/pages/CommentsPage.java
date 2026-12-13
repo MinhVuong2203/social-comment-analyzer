@@ -37,6 +37,14 @@ public class CommentsPage {
             "//h3[contains(normalize-space(), 'Báo AI dự đoán sai') or contains(normalize-space(), 'góp ý nhãn AI')]");
     private final By feedbackModalNoteTextarea = By.cssSelector("textarea[placeholder*='Đây chỉ là câu đùa']");
     private final By feedbackModalCancelButton = By.xpath("//form//button[normalize-space()='Hủy']");
+    private final By explainButtons = By.xpath("//button[normalize-space()='Giải thích AI']");
+    private final By explainModalDialog = By.cssSelector("[role='dialog'][aria-label='Giải thích dự đoán AI']");
+    private final By explainModalHeading = By.cssSelector(".exm-title");
+    private final By explainModalLoading = By.cssSelector(".exm-loading");
+    private final By explainModalTabs = By.cssSelector(".exm-tabs .exm-tab");
+    private final By explainHighlightedText = By.cssSelector(".exm-highlighted-text");
+    private final By explainSoftmaxRows = By.cssSelector(".exm-prob-list .exm-prob-row");
+    private final By explainCloseButton = By.cssSelector(".exm-close");
     private final By analyzedLabelBadges = By.cssSelector(".rc-metric-item .rc-seg.active");
     private final By analyzedScorePercentages = By.cssSelector(".rc-metric-item .rc-metric-pct");
     private final By toggleRepliesButtons = By.cssSelector(".rc-toggle-replies-btn");
@@ -75,8 +83,16 @@ public class CommentsPage {
     }
 
     public boolean findPostWithFeedbackButton() {
+        return findPostWithMatchingElements(feedbackStatusButtons);
+    }
+
+    public boolean findPostWithExplainButton() {
+        return findPostWithMatchingElements(explainButtons);
+    }
+
+    private boolean findPostWithMatchingElements(By targetLocator) {
         waitForCommentsToLoad();
-        if (hasAnyFeedbackTriggerButton()) {
+        if (!driver.findElements(targetLocator).isEmpty()) {
             return true;
         }
 
@@ -104,16 +120,8 @@ public class CommentsPage {
                 break;
             }
             checked++;
-            WebElement freshSelect = wait.until(ExpectedConditions.elementToBeClickable(postSelect));
-            new Select(freshSelect).selectByValue(val);
-            try {
-                new WebDriverWait(driver, Duration.ofSeconds(2))
-                        .until(ExpectedConditions.presenceOfElementLocated(refreshButtonLoading));
-            } catch (TimeoutException ignored) {
-                // Fast or cached response may finish before spinner is observed
-            }
-            waitForCommentsToLoad();
-            if (hasAnyFeedbackTriggerButton()) {
+            selectPostByValue(val);
+            if (!driver.findElements(targetLocator).isEmpty()) {
                 return true;
             }
         }
@@ -167,6 +175,57 @@ public class CommentsPage {
     public void closeFeedbackModal() {
         wait.until(ExpectedConditions.elementToBeClickable(feedbackModalCancelButton)).click();
         wait.until(ExpectedConditions.invisibilityOfElementLocated(feedbackModalHeading));
+    }
+
+    public void openFirstExplainModal() {
+        List<WebElement> buttons = driver.findElements(explainButtons);
+        if (buttons.isEmpty()) {
+            throw new IllegalStateException("No 'Giải thích AI' button found on comments page");
+        }
+        WebElement target = buttons.get(0);
+        ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block:'center'});", target);
+        wait.until(ExpectedConditions.elementToBeClickable(target)).click();
+        wait.until(ExpectedConditions.visibilityOfElementLocated(explainModalDialog));
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(explainModalLoading));
+        wait.until(ExpectedConditions.visibilityOfElementLocated(explainHighlightedText));
+    }
+
+    public boolean isExplainModalVisible() {
+        List<WebElement> dialogs = driver.findElements(explainModalDialog);
+        return !dialogs.isEmpty() && dialogs.get(0).isDisplayed();
+    }
+
+    public String getExplainModalTitle() {
+        return wait.until(ExpectedConditions.visibilityOfElementLocated(explainModalHeading)).getText();
+    }
+
+    public void selectExplainTab(String tabLabel) {
+        By tab = By.xpath("//div[contains(@class,'exm-tabs')]//button[contains(normalize-space(), '" + tabLabel + "')]");
+        WebElement el = wait.until(ExpectedConditions.elementToBeClickable(tab));
+        el.click();
+    }
+
+    public boolean isExplainTabActive(String tabLabel) {
+        By tab = By.xpath("//div[contains(@class,'exm-tabs')]//button[contains(normalize-space(), '" + tabLabel + "')]");
+        String cls = wait.until(ExpectedConditions.visibilityOfElementLocated(tab)).getAttribute("class");
+        return cls != null && cls.contains("exm-tab--active");
+    }
+
+    public int getExplainTabCount() {
+        return driver.findElements(explainModalTabs).size();
+    }
+
+    public boolean isExplainHighlightedTextVisible() {
+        return wait.until(ExpectedConditions.visibilityOfElementLocated(explainHighlightedText)).isDisplayed();
+    }
+
+    public int getExplainSoftmaxRowCount() {
+        return driver.findElements(explainSoftmaxRows).size();
+    }
+
+    public void closeExplainModal() {
+        wait.until(ExpectedConditions.elementToBeClickable(explainCloseButton)).click();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(explainModalDialog));
     }
 
     public boolean hasAnalyzedLabelBadgesAndScores() {

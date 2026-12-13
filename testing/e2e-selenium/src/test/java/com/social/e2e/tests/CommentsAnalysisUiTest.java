@@ -93,4 +93,56 @@ class CommentsAnalysisUiTest extends BaseUiTest {
                     "Zero-reply post should show empty comments message");
         }
     }
+
+    @Test
+    @Tag("user-auth")
+    @DisplayName("[Đã đăng nhập] Mở modal Giải thích AI và chuyển đổi 3 tab Toxicity/Hate Speech/Sentiment")
+    void shouldOpenExplainAiModalAndSwitchTaskTabs() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/comments");
+
+        CommentsPage commentsPage = new CommentsPage(driver, wait);
+        assertTrue(commentsPage.isLoaded(), "Comments page badge should be visible");
+
+        boolean found = commentsPage.findPostWithExplainButton();
+        Assumptions.assumeTrue(found, "Tài khoản chưa có bình luận đã phân tích nào để mở modal Giải thích AI");
+
+        commentsPage.openFirstExplainModal();
+        assertTrue(commentsPage.isExplainModalVisible(), "Explain AI modal should be visible");
+        assertTrue(commentsPage.getExplainModalTitle().contains("Giải thích dự đoán AI"));
+        assertEquals(3, commentsPage.getExplainTabCount(), "Should render 3 AI task tabs");
+
+        commentsPage.selectExplainTab("Hate Speech");
+        assertTrue(commentsPage.isExplainTabActive("Hate Speech"), "Hate Speech tab should become active");
+
+        commentsPage.selectExplainTab("Sentiment");
+        assertTrue(commentsPage.isExplainTabActive("Sentiment"), "Sentiment tab should become active");
+
+        commentsPage.selectExplainTab("Toxicity");
+        assertTrue(commentsPage.isExplainTabActive("Toxicity"), "Toxicity tab should become active");
+
+        commentsPage.closeExplainModal();
+        assertFalse(commentsPage.isExplainModalVisible(), "Explain AI modal should close cleanly");
+    }
+
+    @Test
+    @Tag("user-auth")
+    @DisplayName("[Đã đăng nhập] Hiển thị vùng highlight từ khóa, xác suất Softmax và đóng modal Giải thích AI")
+    void shouldDisplayHighlightSoftmaxAndCloseExplainModal() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/comments");
+
+        CommentsPage commentsPage = new CommentsPage(driver, wait);
+        assertTrue(commentsPage.isLoaded(), "Comments page badge should be visible");
+
+        boolean found = commentsPage.findPostWithExplainButton();
+        Assumptions.assumeTrue(found, "Tài khoản chưa có bình luận đã phân tích nào để mở modal Giải thích AI");
+
+        commentsPage.openFirstExplainModal();
+        assertTrue(commentsPage.isExplainHighlightedTextVisible(), "Highlighted text box should be visible");
+        assertTrue(commentsPage.getExplainSoftmaxRowCount() >= 2, "Softmax probability rows should be displayed");
+
+        commentsPage.closeExplainModal();
+        assertFalse(commentsPage.isExplainModalVisible(), "Explain AI modal should close after clicking close button");
+    }
 }
