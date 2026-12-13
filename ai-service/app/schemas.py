@@ -56,3 +56,39 @@ class BatchCommentResult(BaseModel):
 class BatchPredictResponse(BaseModel):
     total: int
     predictions: List[BatchCommentResult]
+
+
+class NormalizationItem(BaseModel):
+    original: str
+    normalized: str
+    type: str
+
+
+class TokenHighlight(BaseModel):
+    token: str
+    start: int
+    end: int
+    score: float
+    impact_percent: float
+    role: str
+
+
+class TaskExplanation(BaseModel):
+    label_id: int
+    label: str
+    confidence: float
+    probabilities: Dict[str, float]
+    summary: str
+    highlights: List[TokenHighlight]
+    top_tokens: List[TokenHighlight]
+
+
+class ExplainResponse(BaseModel):
+    text: str
+    processed_text: str
+    method: str
+    normalizations: List[NormalizationItem]
+    toxicity: TaskExplanation
+    hate_speech: TaskExplanation
+    sentiment: TaskExplanation
+

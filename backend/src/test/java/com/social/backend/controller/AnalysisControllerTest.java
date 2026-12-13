@@ -316,4 +316,63 @@ class AnalysisControllerTest {
                     .andExpect(jsonPath("$.sentiment.POSITIVE").value(30));
         }
     }
+
+    @Nested
+    @DisplayName("POST /api/analysis/explain & GET /api/comments/{commentId}/explain - Giải thích dự đoán")
+    class ExplainPredictionTests {
+
+        @Test
+        @DisplayName("TC-EXPLAIN-001: Giải thích văn bản hợp lệ -> 200 OK kèm highlights")
+        void shouldReturn200ForExplainText() throws Exception {
+            AiDto.ExplainResponse mockExplain = new AiDto.ExplainResponse(
+                    "Đồ ngu",
+                    "đồ ngu",
+                    "phobert_occlusion",
+                    List.of(),
+                    new AiDto.TaskExplanationDto(
+                            1, "TOXIC", 0.94, Map.of("NON-TOXIC", 0.06, "TOXIC", 0.94),
+                            "PhoBERT đánh giá ĐỘC HẠI",
+                            List.of(new AiDto.TokenHighlightDto("ngu", 3, 6, 0.52, 52.0, "supports")),
+                            List.of(new AiDto.TokenHighlightDto("ngu", 3, 6, 0.52, 52.0, "supports"))
+                    ),
+                    new AiDto.TaskExplanationDto(0, "CLEAN", 0.9, Map.of("CLEAN", 0.9, "HATE", 0.1), "OK", List.of(), List.of()),
+                    new AiDto.TaskExplanationDto(0, "NEGATIVE", 0.91, Map.of("NEGATIVE", 0.91, "POSITIVE", 0.09), "OK", List.of(), List.of())
+            );
+
+            when(analysisService.explainText("Đồ ngu")).thenReturn(mockExplain);
+
+            mockMvc.perform(post("/api/analysis/explain")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new AiDto.PredictRequest("Đồ ngu"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.method").value("phobert_occlusion"))
+                    .andExpect(jsonPath("$.toxicity.top_tokens[0].token").value("ngu"));
+        }
+
+        @Test
+        @DisplayName("TC-EXPLAIN-002: Giải thích commentId đã lưu -> 200 OK")
+        void shouldReturn200ForExplainCommentId() throws Exception {
+            AiDto.ExplainResponse mockExplain = new AiDto.ExplainResponse(
+                    "Rất tốt", "rất tốt", "phobert_occlusion", List.of(),
+                    new AiDto.TaskExplanationDto(0, "NON-TOXIC", 0.98, Map.of("NON-TOXIC", 0.98, "TOXIC", 0.02), "OK", List.of(), List.of()),
+                    new AiDto.TaskExplanationDto(0, "CLEAN", 0.98, Map.of("CLEAN", 0.98, "HATE", 0.02), "OK", List.of(), List.of()),
+                    new AiDto.TaskExplanationDto(2, "POSITIVE", 0.97, Map.of("NEGATIVE", 0.01, "POSITIVE", 0.97), "OK", List.of(), List.of())
+            );
+
+            when(analysisService.explainComment("101")).thenReturn(Optional.of(mockExplain));
+
+            mockMvc.perform(get("/api/comments/101/explain"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.toxicity.label").value("NON-TOXIC"));
+        }
+
+        @Test
+        @DisplayName("TC-EXPLAIN-003: Giải thích commentId không tồn tại -> 404 Not Found")
+        void shouldReturn404WhenExplainCommentNotFound() throws Exception {
+            when(analysisService.explainComment("missing_999")).thenReturn(Optional.empty());
+
+            mockMvc.perform(get("/api/comments/missing_999/explain"))
+                    .andExpect(status().isNotFound());
+        }
+    }
 }

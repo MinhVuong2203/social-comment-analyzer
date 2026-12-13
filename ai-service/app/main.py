@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import API_KEY, BATCH_SIZE, LABELS
+from .explainer import explain_prediction
 from .model_manager import ModelManager
 from .preprocessing import get_emoji_stats, get_teencode_stats
 from .segmenter import segmenter_info
@@ -14,6 +15,7 @@ from .schemas import (
     SinglePredictResponse,
     BatchPredictRequest,
     BatchPredictResponse,
+    ExplainResponse,
 )
 
 manager = ModelManager()
@@ -124,4 +126,20 @@ def predict_batch(request: BatchPredictRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Lỗi phân tích batch: {str(e)}",
+        )
+
+
+@app.post(
+    "/explain",
+    response_model=ExplainResponse,
+    summary="Giải thích dự đoán 3 tác vụ PhoBERT theo từng từ (Token Occlusion)",
+    dependencies=[Depends(require_api_key)],
+)
+def explain(request: PredictRequest):
+    try:
+        return explain_prediction(manager, request.text)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Lỗi giải thích dự đoán: {str(e)}",
         )

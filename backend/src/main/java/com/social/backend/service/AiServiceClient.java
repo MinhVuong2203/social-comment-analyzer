@@ -41,6 +41,14 @@ public class AiServiceClient {
                 .body(AiDto.BatchPredictResponse.class);
     }
 
+    public AiDto.ExplainResponse explain(String text) {
+        return client.post()
+                .uri("/explain")
+                .body(new AiDto.PredictRequest(text))
+                .retrieve()
+                .body(AiDto.ExplainResponse.class);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> health() {
         return client.get()

@@ -54,6 +54,24 @@ public class AnalysisController {
         return ResponseEntity.ok(analysisService.predictBatch(request.comments()));
     }
 
+    // --- Explainability Endpoints ---
+    @PostMapping("/api/analysis/explain")
+    public ResponseEntity<AiDto.ExplainResponse> explainSingle(
+            @RequestBody AiDto.PredictRequest request
+    ) {
+        if (request == null || request.text() == null || request.text().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nội dung văn bản không được để trống");
+        }
+        return ResponseEntity.ok(analysisService.explainText(request.text()));
+    }
+
+    @GetMapping("/api/comments/{commentId}/explain")
+    public ResponseEntity<AiDto.ExplainResponse> explainSavedComment(@PathVariable String commentId) {
+        return analysisService.explainComment(commentId)
+                .map(ResponseEntity::ok)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bình luận: " + commentId));
+    }
+
     /**
      * Phân tích toàn bộ bình luận của một bài viết trên Threads:
      * Lấy bình luận từ Threads API -> Gọi AI Service phân tích batch -> Lưu kết quả vào DB -> Trả về kết quả
