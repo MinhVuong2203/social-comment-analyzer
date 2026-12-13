@@ -1,8 +1,12 @@
 package com.social.backend.controller;
 
+import com.social.backend.dto.PostComparisonResponse;
 import com.social.backend.dto.StatisticsResponse;
+import com.social.backend.dto.TimeHeatmapResponse;
+import com.social.backend.service.PostComparisonService;
 import com.social.backend.service.StatisticsExportService;
 import com.social.backend.service.StatisticsService;
+import com.social.backend.service.TimeHeatmapService;
 import com.social.backend.service.UserLimitService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.ContentDisposition;
@@ -20,28 +24,64 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/statistics/posts/{postId}")
+@RequestMapping("/api/statistics")
 public class StatisticsController {
 
     private final StatisticsService statisticsService;
     private final StatisticsExportService statisticsExportService;
+    private final PostComparisonService postComparisonService;
+    private final TimeHeatmapService timeHeatmapService;
     private final UserLimitService userLimitService;
 
     public StatisticsController(
             StatisticsService statisticsService,
             StatisticsExportService statisticsExportService,
+            PostComparisonService postComparisonService,
+            TimeHeatmapService timeHeatmapService,
             UserLimitService userLimitService
     ) {
         this.statisticsService = statisticsService;
         this.statisticsExportService = statisticsExportService;
+        this.postComparisonService = postComparisonService;
+        this.timeHeatmapService = timeHeatmapService;
         this.userLimitService = userLimitService;
+    }
+
+    /**
+     * Bản đồ nhiệt khung giờ (7 thứ × 24 giờ) của bình luận độc hại
+     * GET /api/statistics/heatmap?tz=Asia/Ho_Chi_Minh&days=30&postId=...
+     */
+    @GetMapping("/heatmap")
+    public ResponseEntity<TimeHeatmapResponse> getTimeHeatmap(
+            @RequestParam(required = false, defaultValue = TimeHeatmapService.DEFAULT_TIMEZONE) String tz,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String postId,
+            HttpSession session
+    ) {
+        String userId = requireUserId(session);
+        return ResponseEntity.ok(timeHeatmapService.getUserHeatmap(userId, tz, days, postId));
+    }
+
+    /**
+     * So sánh và xếp hạng các bài viết đã phân tích của người dùng
+     * GET /api/statistics/compare?sortBy=controversy&order=desc&minComments=0
+     */
+    @GetMapping("/compare")
+    public ResponseEntity<PostComparisonResponse> comparePosts(
+            @RequestParam(required = false, defaultValue = "controversy") String sortBy,
+            @RequestParam(required = false, defaultValue = "desc") String order,
+            @RequestParam(required = false, defaultValue = "0") Integer minComments,
+            HttpSession session
+    ) {
+        String userId = requireUserId(session);
+        return ResponseEntity.ok(postComparisonService.compareUserPosts(userId, sortBy, order, minComments));
     }
 
     /**
      * Dữ liệu trang Thống kê của một bài viết
      * GET /api/statistics/posts/{postId}
      */
-    @GetMapping
+    @GetMapping("/posts/{postId}")
     public ResponseEntity<StatisticsResponse> getStatistics(@PathVariable String postId, HttpSession session) {
         String userId = requireUserId(session);
         String accessToken = (String) session.getAttribute("threads_access_token");
@@ -52,7 +92,7 @@ public class StatisticsController {
      * Tải báo cáo của một bài viết
      * GET /api/statistics/posts/{postId}/export?format=csv|json|xlsx
      */
-    @GetMapping("/export")
+    @GetMapping("/posts/{postId}/export")
     public ResponseEntity<?> export(
             @PathVariable String postId,
             @RequestParam String format,

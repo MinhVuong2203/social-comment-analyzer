@@ -111,6 +111,16 @@ public class ThreadsPostService {
                 .toList();
     }
 
+    /** true nếu bài viết tồn tại trong DB và thuộc về threadsUserId. */
+    public boolean isPostOwnedBy(String postId, String threadsUserId) {
+        if (threadsUserId == null) {
+            return false;
+        }
+        return postRepository.findByThreadsPostId(postId)
+                .map(post -> Objects.equals(post.getThreadsUserId(), threadsUserId))
+                .orElse(false);
+    }
+
     public Optional<PostDto> getPostById(String postId) {
         return postRepository.findByThreadsPostId(postId)
                 .map(p -> new PostDto(
