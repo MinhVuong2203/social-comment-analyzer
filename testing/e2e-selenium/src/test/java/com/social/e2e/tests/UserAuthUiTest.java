@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,6 +36,20 @@ class UserAuthUiTest extends BaseUiTest {
 
         LoginPage loginPage = new LoginPage(driver, wait);
         loginPage.clickThreadsLogin();
+
+        By ngrokVisitButton = By.xpath("//*[self::button or self::a][contains(normalize-space(), 'Visit Site')]");
+        wait.until(ExpectedConditions.or(
+                ExpectedConditions.urlContains("threads."),
+                ExpectedConditions.urlContains("oauth"),
+                ExpectedConditions.urlContains("instagram.com"),
+                ExpectedConditions.elementToBeClickable(ngrokVisitButton)
+        ));
+        if (driver.getCurrentUrl().contains("ngrok")) {
+            List<WebElement> visitButtons = driver.findElements(ngrokVisitButton);
+            if (!visitButtons.isEmpty()) {
+                wait.until(ExpectedConditions.elementToBeClickable(visitButtons.get(0))).click();
+            }
+        }
 
         wait.until(ExpectedConditions.or(
                 ExpectedConditions.urlContains("threads."),

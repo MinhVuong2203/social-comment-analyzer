@@ -6,6 +6,8 @@ import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
+import java.time.Duration;
+
 /**
  * Page Object for User Overview page (/#/overview).
  */
@@ -32,7 +34,8 @@ public class OverviewPage {
     }
 
     public boolean isLoaded() {
-        return wait.until(ExpectedConditions.visibilityOfElementLocated(summarySection)).isDisplayed();
+        WebDriverWait slowWait = new WebDriverWait(driver, Duration.ofSeconds(45));
+        return slowWait.until(ExpectedConditions.visibilityOfElementLocated(summarySection)).isDisplayed();
     }
 
     public boolean isHeaderUserProfileVisible() {
