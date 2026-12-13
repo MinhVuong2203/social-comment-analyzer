@@ -18,6 +18,45 @@ export function calculateNetSentimentScore(positive, negative, total) {
   return Math.round(score);
 }
 
+export const CONTROVERSY_SMOOTHING_K = 5;
+
+/**
+ * Tính điểm tranh cãi (Controversy Score, thang 0 - 100).
+ * Cao nhất khi bình luận Tích cực và Tiêu cực gần cân bằng và chiếm tỉ trọng lớn.
+ * Công thức có hệ số làm mượt cỡ mẫu k: (2 * min(pos, neg) / (total + k)) * 100
+ * @param {number} positive - Số bình luận tích cực
+ * @param {number} negative - Số bình luận tiêu cực
+ * @param {number} total - Tổng số bình luận đã phân tích
+ * @param {number} [smoothingK=5] - Hệ số làm mượt cỡ mẫu (truyền 0 để lấy điểm thuần)
+ * @returns {number} Điểm từ 0 đến 100 (làm tròn 1 chữ số thập phân)
+ */
+export function calculateControversyScore(positive, negative, total, smoothingK = CONTROVERSY_SMOOTHING_K) {
+  const n = Number(total) || 0;
+  if (n <= 0) return 0;
+  const pos = Math.max(0, Number(positive) || 0);
+  const neg = Math.max(0, Number(negative) || 0);
+  const k = Math.max(0, Number(smoothingK) || 0);
+  const score = ((2 * Math.min(pos, neg)) / (n + k)) * 100;
+  const rounded = Math.round(score * 10) / 10;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Phân mức hiển thị cho điểm tranh cãi.
+ * @param {number} score
+ * @returns {{ level: 'HIGH' | 'MEDIUM' | 'LOW', label: string, color: string }}
+ */
+export function evaluateControversyLevel(score) {
+  const value = Number(score) || 0;
+  if (value >= 60) {
+    return { level: 'HIGH', label: 'Tranh cãi cao', color: '#f59e0b' };
+  }
+  if (value >= 30) {
+    return { level: 'MEDIUM', label: 'Tranh luận vừa', color: '#38bdf8' };
+  }
+  return { level: 'LOW', label: 'Ít tranh cãi', color: '#94a3b8' };
+}
+
 /**
  * Tính tỷ lệ an toàn của cộng đồng (Safe Community Ratio).
  * Công thức: (Non-toxic / Total) * 100

@@ -7,7 +7,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
-from app.model_manager import ModelManager
+from app import preprocessing
+from app.model_manager import ModelManager, dictionary_drift
 from app.config import LABELS, MODEL_PATHS
 
 
@@ -124,6 +125,29 @@ class TestModelManager(unittest.TestCase):
             self.assertEqual(batch_res[0]["sentiment"]["label"], "POSITIVE")
             self.assertEqual(batch_res[1]["id"], "c2")
             self.assertEqual(batch_res[1]["toxicity"]["label"], "TOXIC")
+
+
+class TestDictionaryDrift(unittest.TestCase):
+    """Cảnh báo khi từ điển của service khác từ điển lúc model được huấn luyện."""
+
+    def test_no_warning_when_dictionaries_match_or_meta_has_no_trace(self):
+        self.assertEqual(dictionary_drift("toxicity", {}), [])
+        meta = {
+            "teencode_md5": preprocessing.TEENCODE_MD5,
+            "emoji_md5": preprocessing.EMOJI_MD5,
+            "teencode_exclude": sorted(preprocessing.TEENCODE_EXCLUDED),
+        }
+        self.assertEqual(dictionary_drift("toxicity", meta), [])
+
+    def test_warns_when_xlsx_hash_differs(self):
+        issues = dictionary_drift("sentiment", {"teencode_md5": "00000000", "emoji_md5": "00000000"})
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(all(i.startswith("[sentiment]") for i in issues))
+
+    def test_warns_when_exclusion_list_differs(self):
+        issues = dictionary_drift("hate_speech", {"teencode_exclude": ["khong-co-trong-service"]})
+        self.assertEqual(len(issues), 1)
+        self.assertIn("khoá teencode bị loại", issues[0])
 
 
 if __name__ == "__main__":

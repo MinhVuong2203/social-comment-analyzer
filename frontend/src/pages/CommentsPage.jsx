@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { mockReplies, mockPosts } from '../utils/mockData';
 import ReplyCard, { checkThresholdExceeded, getHateSpeechInfo } from '../components/comments/ReplyCard';
 import FeedbackModal from '../components/comments/FeedbackModal';
+import ExplainModal from '../components/comments/ExplainModal';
 import { feedbackService } from '../services/feedbackService';
 import { useToast } from '../context/ToastContext';
 import { apiService } from '../services/apiService';
@@ -107,6 +108,7 @@ export default function CommentsPage() {
   const [isMockMode,     setIsMockMode]  = useState(false);
   const [feedbackMap,    setFeedbackMap] = useState({});
   const [reportingTarget,setReportingTarget] = useState(null);
+  const [explainingReply,setExplainingReply] = useState(null);
   const toast = useToast();
 
   // ── Lấy danh sách góp ý nhãn sai đã gửi của user cho bài viết hiện tại ──
@@ -987,6 +989,7 @@ export default function CommentsPage() {
               onReportWrong={(targetReply, existingFeedback) =>
                 setReportingTarget({ reply: targetReply, existingFeedback })
               }
+              onExplain={(targetReply) => setExplainingReply(targetReply)}
             />
           ))}
         </div>
@@ -1035,6 +1038,12 @@ export default function CommentsPage() {
         existingFeedback={reportingTarget?.existingFeedback}
         onClose={() => setReportingTarget(null)}
         onSubmit={handleSubmitFeedback}
+      />
+
+      <ExplainModal
+        isOpen={Boolean(explainingReply)}
+        reply={explainingReply}
+        onClose={() => setExplainingReply(null)}
       />
 
     </div>

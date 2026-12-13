@@ -158,6 +158,7 @@ export default function ReplyCard({
   thresholds = { toxicThreshold: 50, hateThreshold: 50, sentimentThreshold: 50 },
   feedbackMap = {},
   onReportWrong,
+  onExplain,
 }) {
   const { user } = useAuth() || {};
   const [collapsed,   setCollapsed]   = useState(reply.hidden);
@@ -476,6 +477,29 @@ export default function ReplyCard({
               </button>
             )}
 
+            {reply.analyzed && onExplain && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExplain(reply);
+                }}
+                title="Xem từ khóa và lý do PhoBERT đưa ra dự đoán này"
+                style={{
+                  padding: '4px 10px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  borderRadius: '6px',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                  color: '#38bdf8',
+                  cursor: 'pointer',
+                }}
+              >
+                Giải thích AI
+              </button>
+            )}
+
             {reply.analyzed && onReportWrong && (
               feedback ? (
                 feedback.status === 'PENDING' ? (
@@ -584,6 +608,7 @@ export default function ReplyCard({
                 thresholds={thresholds}
                 feedbackMap={feedbackMap}
                 onReportWrong={onReportWrong}
+                onExplain={onExplain}
               />
             </div>
           ))}

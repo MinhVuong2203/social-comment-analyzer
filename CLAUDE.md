@@ -25,7 +25,7 @@ backend/ (Spring Boot 4.1.1, Java 25, Maven, :8080)
          │
          ▼ POST /predict & /predict/batch (+ optional X-API-Key header)
 ai-service/ (Python 3.12 + FastAPI + PyTorch + HuggingFace Transformers, :8000)
-   └── 3 independent RobertaForSequenceClassification models in models/{toxicity,hate_speech,sentiment}/
+   └── 3 independent PhoBERT-base-v2 models (custom PhoBERTClassifier, exported by the Colab notebook) in models/{toxicity,hate_speech,sentiment}/
 ```
 
 ---
@@ -55,12 +55,16 @@ npm run lint                    # ESLint check (CI currently sets continue-on-er
 ```
 
 ### AI Service (`ai-service/`)
-Uses **Python 3.12**, **FastAPI**, **Uvicorn**, **PyTorch**, **Transformers**, **pyvi (`ViTokenizer`)**.
+Uses **Python 3.12**, **FastAPI**, **Uvicorn**, **PyTorch**, **Transformers**, **py_vncorenlp (VnCoreNLP, needs Java >= 8)**, `pyvi` (degraded fallback), `emoji`.
 ```bash
 cd ai-service
 python -m venv .venv
 pip install -r requirements.txt
+python scripts/setup_vncorenlp.py   # one-time: downloads VnCoreNLP jar + word-segmenter model into ai-service/vncorenlp/
 python run.py                   # Starts Uvicorn on 127.0.0.1:8000
+
+# After editing app/teencode.xlsx or app/emoji.xlsx (shared with the training notebook):
+python scripts/build_dictionaries.py          # regenerates app/data/{teencode,emoji}.json (--check to verify only)
 
 # Syntax & unit test suite
 python -m compileall -q app
@@ -73,7 +77,7 @@ docker build -t sca-ai-service ./ai-service
 docker build -t sca-backend ./backend
 docker build -t sca-frontend ./frontend
 ```
-Note: `ai-service/Dockerfile.vercel` automatically downloads model weights from Hugging Face Hub (`sHunOrinn/social-comment-models`), whereas `ai-service/Dockerfile` expects `models/` in the build context.
+Note: `ai-service/Dockerfile.vercel` automatically downloads model weights from Hugging Face Hub (`sHunOrinn/social-comment-models`; the repo must hold models exported by the notebook, i.e. with `task_meta.json`), whereas `ai-service/Dockerfile` expects `models/` to be mounted at `/app/models`. Both images install a JRE and run `scripts/setup_vncorenlp.py` at build time and set `AI_SEGMENTER=vncorenlp`.
 
 ---
 
@@ -120,10 +124,14 @@ Note: `ai-service/Dockerfile.vercel` automatically downloads model weights from 
 - **Utilities (`utils/`):** `mockData.js` (extensive mock fixtures for offline/fallback mode), `reportExporter.js`.
 
 ### AI Service (`ai-service/app/`)
-- `config.py` — Reads `AI_SERVICE_API_KEY` and `AI_BATCH_SIZE` (default `8`) via `pydantic-settings`; defines `MODEL_PATHS`, `MAX_LENGTH = 256`, and `LABELS`.
-- `preprocessing.py` — Lowercase -> strip URLs/`@mentions`/`#hashtags` -> space punctuation -> collapse elongated characters -> normalize teencode via `DEFAULT_TEENCODE_DICT` + `app/data/teencode.json` -> strip special chars -> `pyvi.ViTokenizer.tokenize()`.
-- `model_manager.py` — `ModelManager` loads all 3 PhoBERT models and runs batched inference returning label, confidence, and probability map per task.
-- `main.py` & `schemas.py` — FastAPI app exposing `/health`, `/models`, `/predict`, `/predict/batch` with optional `X-API-Key` header validation.
+The inference pipeline is a **port of `ai-service/colab/Project1_social_comment_analyzer.ipynb`**. Keep them in sync: change the notebook's preprocessing/architecture => change the service => retrain.
+- `config.py` — `MODEL_PATHS` (`AI_MODEL_DIR` overrides `models/`), `LABELS`, `TASK_CONFIG` (per-task defaults mirroring the notebook's `TASKS`; `task_meta.json` overrides them), `SEGMENTER`/`VNCORENLP_DIR`, `AI_SERVICE_API_KEY`, `AI_BATCH_SIZE` (default `8`), `MAX_LENGTH = 256` (ceiling).
+- `preprocessing.py` — `clean_text(text, task, ...)`: HTML/NFC/URL/email -> `3/` slang -> ALL-CAPS/laughter/repeat collapse -> ASCII emoticons -> teencode -> Unicode emoji -> punctuation split; per-task flags `protect_numbers`/`vsfc_decode`/`split_glued`. `prepare_text()` = clean + VnCoreNLP segmentation (`"."` if empty). Does **not** lowercase and does **not** strip `@mentions`/`#hashtags` (the notebook doesn't either).
+- `segmenter.py` — VnCoreNLP via `py_vncorenlp` (lock-protected; auto-copies the jar to a Java-safe path if the configured one contains spaces/non-ASCII, e.g. `D:\DAI HOC\...`); `AI_SEGMENTER=auto|vncorenlp|pyvi`. `auto` falls back to pyvi with a warning; `/health` reports `segmenter.degraded`.
+- `classifier.py` — `PhoBERTClassifier` (encoder + CLS/Mean/Attention pooling + LayerNorm + linear head); parameter names must match the notebook's `PhoBERTMultiTaskClassifier` state_dict (aux head ignored at inference). `tests/test_model_inference.py` executes the notebook's class to enforce this.
+- `model_manager.py` — loads `models/<task>/{model.safetensors|pytorch_model.bin, config.json, task_meta.json, tokenizer files}`; validates `class_names` against `LABELS`; head+tail truncation; label = `argmax(log(softmax) + class_bias)` while `probabilities`/`confidence` stay raw softmax; warns when `task_meta.json` dictionary hashes differ from `app/data/*.json`. Top-level `processed_text` is the toxicity task's text (pipelines differ per task).
+- `data/teencode.json`, `data/emoji.json` — generated from `app/teencode.xlsx` / `app/emoji.xlsx` by `scripts/build_dictionaries.py` (same parsing + `TEENCODE_EXCLUDE` as the notebook). Do not hand-edit; `tests/test_dictionaries.py` fails if they drift from the xlsx.
+- `main.py` & `schemas.py` — FastAPI app exposing `/health` (models, teencode/emoji stats, segmenter), `/models`, `/predict`, `/predict/batch` with optional `X-API-Key` header validation.
 
 ---
 

@@ -3,6 +3,10 @@ ai-service/.venv/
 # Model AI được tải
 ai-service/phoBERT_models/
 ai-service/models/
+
+ai-service/colab/
+# Jar + model tách từ VnCoreNLP (tải bằng ai-service/scripts/setup_vncorenlp.py)
+ai-service/vncorenlp/
 **/__pycache__/
 
 # Frontend

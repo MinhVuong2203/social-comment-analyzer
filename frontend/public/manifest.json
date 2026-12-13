@@ -8,6 +8,17 @@
   },
   "permissions": ["activeTab", "scripting", "tabs", "cookies"],
   "host_permissions": [
-    "https://nonruinously-glariest-kyler.ngrok-free.dev/*"
+    "https://nonruinously-glariest-kyler.ngrok-free.dev/*",
+    "https://*.threads.net/*",
+    "https://*.threads.com/*",
+    "http://localhost:8080/*",
+    "http://localhost:8000/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://*.threads.net/*", "https://*.threads.com/*"],
+      "js": ["content-threads-precheck.js"],
+      "run_at": "document_idle"
+    }
   ]
 }

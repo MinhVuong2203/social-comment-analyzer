@@ -50,6 +50,15 @@ public class AnalysisService {
         return aiServiceClient.predictBatch(comments);
     }
 
+    public AiDto.ExplainResponse explainText(String text) {
+        return aiServiceClient.explain(text);
+    }
+
+    public Optional<AiDto.ExplainResponse> explainComment(String threadsCommentId) {
+        return commentRepository.findByThreadsCommentId(threadsCommentId)
+                .map(c -> aiServiceClient.explain(c.getText()));
+    }
+
     /**
      * Phân tích toàn bộ bình luận của một bài viết:
      * 1. Lấy toàn bộ bình luận + reply từ Threads API qua /conversation (fallback /replies)

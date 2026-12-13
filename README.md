@@ -102,7 +102,7 @@ flowchart LR
 |---|---|
 | **Backend** | Java 25, Spring Boot `4.1.1`, Spring WebMVC, Spring Data JPA, Spring Security Crypto (`BCryptPasswordEncoder`), Spring Validation, PostgreSQL Driver, SpringDoc OpenAPI `2.8.5`, Apache POI `poi-ooxml 5.4.1`, Lombok, Maven (`mvnw`) |
 | **Frontend** | React `19.2.8`, React Router DOM `7.18.4` (`HashRouter`), Vite `8.3.0`, Tailwind CSS `4.3.3` (`@tailwindcss/vite`), `lucide-react 1.47.0`, Caddy (Static SPA server trong Docker), Chrome Extension Manifest V3 |
-| **AI Service** | Python `3.12`, FastAPI, Uvicorn, PyTorch (CPU wheel trong Docker), Hugging Face `transformers`, `safetensors`, `sentencepiece`, `pyvi` (`ViTokenizer`), Pydantic & `pydantic-settings` |
+| **AI Service** | Python `3.12`, FastAPI, Uvicorn, PyTorch (CPU wheel trong Docker), Hugging Face `transformers`, `safetensors`, `sentencepiece`, `py_vncorenlp` (VnCoreNLP), `pyvi` (dự phòng), `emoji`, Pydantic & `pydantic-settings` |
 | **Cơ sở dữ liệu** | PostgreSQL (`spring.jpa.hibernate.ddl-auto=update`) |
 | **Dịch vụ ngoài** | Meta Threads Graph API v1.0, PayOS Merchant API (VietQR), Hugging Face Hub |
 | **CI/CD & Container** | Docker (Multi-stage build cho Frontend/Backend), GitHub Actions |
@@ -154,18 +154,23 @@ social-comment-analyzer/
 │   ├── requirements.txt
 │   ├── run.py
 │   ├── app/
-│   │   ├── config.py                  # Cấu hình đường dẫn model, LABELS, BATCH_SIZE, MAX_LENGTH
+│   │   ├── config.py                  # Đường dẫn model, LABELS, cấu hình mặc định theo tác vụ (TASK_CONFIG), bộ tách từ
 │   │   ├── main.py                    # FastAPI app, /health, /models, /predict, /predict/batch
-│   │   ├── model_manager.py           # Nạp & suy luận 3 model PhoBERT theo batch
-│   │   ├── preprocessing.py           # Làm sạch text, xử lý teencode & ViTokenizer
+│   │   ├── model_manager.py           # Nạp task_meta.json + trọng số, suy luận 3 model theo batch (head+tail, class_bias)
+│   │   ├── classifier.py              # Kiến trúc PhoBERT + CLS/Mean/Attention pooling (khớp notebook)
+│   │   ├── preprocessing.py           # Pipeline làm sạch text (port từ notebook): emoji, teencode, VSFC...
+│   │   ├── segmenter.py               # Tách từ VnCoreNLP (dự phòng pyvi)
 │   │   ├── schemas.py                 # Pydantic request/response schemas
-│   │   └── data/teencode.json         # Từ điển chuẩn hóa teencode tiếng Việt
-│   ├── models/                        # Thư mục chứa weights 3 model (gitignored)
-│   │   ├── toxicity/
+│   │   ├── teencode.xlsx, emoji.xlsx  # Nguồn từ điển (dùng chung với notebook huấn luyện)
+│   │   └── data/{teencode,emoji}.json # Từ điển sinh từ xlsx bằng scripts/build_dictionaries.py
+│   ├── scripts/                       # build_dictionaries.py (xlsx -> json), setup_vncorenlp.py (tải VnCoreNLP)
+│   ├── models/                        # Weights 3 model từ notebook Colab (gitignored)
+│   │   ├── toxicity/                  #   model.safetensors, config.json, task_meta.json, vocab.txt, bpe.codes...
 │   │   ├── hate_speech/
 │   │   └── sentiment/
-│   ├── colab/                         # Notebook huấn luyện PhoBERT
-│   └── tests/                         # Unit tests preprocessing, model_manager, API endpoints
+│   ├── vncorenlp/                     # Jar + model tách từ VnCoreNLP (gitignored, tải bằng scripts/setup_vncorenlp.py)
+│   ├── colab/                         # Notebook huấn luyện PhoBERT (Cell 14 xuất ai_service_models.zip)
+│   └── tests/                         # Unit tests preprocessing, dictionaries, model_manager, model inference, API
 ├── docs/                              # Tài liệu UML (Use Case, Activity, Class, ERD, Sequence) & Git rules
 ├── testing/                           # Tài liệu Test viewpoint & Testcase Excel (AI, API, Screen)
 ├── CLAUDE.md                          # Hướng dẫn ngữ cảnh kỹ thuật cho AI coding assistants
@@ -176,15 +181,26 @@ social-comment-analyzer/
 
 ## Kiến trúc AI Service (PhoBERT)
 
-Dịch vụ AI (`ai-service/`) vận hành **3 mô hình `RobertaForSequenceClassification` (`PhobertTokenizer`, `hidden_size=768`, `12 layers`, `vocab_size=64001`) độc lập**, đặt trong `ai-service/models/{toxicity,hate_speech,sentiment}/` (có thể tải sẵn từ Hugging Face repo `sHunOrinn/social-comment-models`).
+Dịch vụ AI (`ai-service/`) vận hành **3 mô hình PhoBERT-base-v2 độc lập** (`vinai/phobert-base-v2`, `hidden_size=768`, `12 layers`) do notebook [`colab/Project1_social_comment_analyzer.ipynb`](ai-service/colab/Project1_social_comment_analyzer.ipynb) huấn luyện. Mỗi model là kiến trúc tuỳ biến (**không phải** `RobertaForSequenceClassification`): PhoBERT + pooling `[CLS] | Mean | Attention` + `LayerNorm` + đầu phân loại tuyến tính (`app/classifier.py`). Mỗi thư mục `ai-service/models/<task>/` gồm `model.safetensors`, `config.json`, `task_meta.json` (nhãn, `max_length`, `class_bias`, cờ tiền xử lý...) và file tokenizer (`vocab.txt`, `bpe.codes`...).
 
-### Tiền xử lý văn bản tiếng Việt (`app/preprocessing.py`)
-1. Chuyển chữ thường (`lowercase`).
-2. Loại bỏ URL, `@mention`, `#hashtag`.
-3. Tách khoảng trắng quanh dấu câu và thu gọn nguyên âm/ký tự lặp dài bất thường (vd: `đẹpppppp` -> `đẹpp`).
-4. Chuẩn hóa **teencode** tiếng Việt từ `app/data/teencode.json` (kèm từ điển mặc định `DEFAULT_TEENCODE_DICT`, hỗ trợ cụm nhiều từ và biểu tượng cảm xúc như `:))`, `=))`).
-5. Loại bỏ ký tự đặc biệt (giữ lại `[0-9a-zà-ỹ\s.,?!]`).
-6. Tách từ tiếng Việt bằng `pyvi.ViTokenizer.tokenize()` trước khi đưa vào `PhobertTokenizer` với `MAX_LENGTH = 256`.
+### Gắn model từ Colab
+1. Chạy notebook đến **Cell 10**, rồi chạy **Cell 14** → tạo `Project1/Export/ai_service_models.zip` (cũng tự tải về nếu chạy trên Colab).
+2. Xoá `ai-service/models/` cũ (model định dạng cũ không dùng được) và giải nén zip vào thư mục `ai-service/` để có `ai-service/models/{toxicity,hate_speech,sentiment}/`.
+3. Cài VnCoreNLP một lần (cần Java ≥ 8): `pip install -r requirements.txt && python scripts/setup_vncorenlp.py`.
+4. `python run.py`, rồi kiểm tra `GET /health`: `segmenter.name` phải là `vncorenlp` và `segmenter.degraded` là `false`.
+
+### Tiền xử lý văn bản tiếng Việt (`app/preprocessing.py`, `app/segmenter.py`)
+Là bản port của `clean_text` trong notebook (Cell 5) nên **phải sửa đồng bộ với notebook và huấn luyện lại** nếu đổi. Mỗi tác vụ có cấu hình riêng (`TASK_CONFIG` / `task_meta.json`), thứ tự các bước:
+1. Giải mã HTML, chuẩn hoá Unicode NFC, xoá URL và email. *(UIT-VSFC / sentiment)* giải mã ký hiệu riêng (`wzjwz123` -> `X`, `colonsmile` -> `:)`...). *(ViCTSD / toxicity)* tách chữ dính do mất xuống dòng (`bạnNgười` -> `bạn Người`).
+2. `3/` -> `ba que`; chữ IN HOA -> chữ thường; chuẩn hoá tiếng cười (`hahaha`, `kkkk`...); rút gọn chữ cái lặp từ 3 lần (`ngonnnn` -> `ngon`).
+3. Emoticon ASCII (`:D`, `^^`, `<3`...) -> tiếng Việt theo `emoji.json`.
+4. Teencode -> dạng chuẩn theo `teencode.json` (đã loại các khoá gây nhiễu như `vl`, `dm`, `bt`...).
+5. Emoji Unicode -> tiếng Việt theo `emoji.json` (emoji không có trong từ điển bị xoá).
+6. Tách dấu câu dính chữ, gộp dấu câu lặp (toxicity/sentiment giữ nguyên số như `4.0`, `11:55`).
+7. Tách từ bằng **VnCoreNLP** (giống lúc train). Nếu không có Java/VnCoreNLP, chế độ `AI_SEGMENTER=auto` (mặc định) tạm dùng `pyvi` và ghi cảnh báo (kết quả lệch so với lúc train); đặt `AI_SEGMENTER=vncorenlp` để bắt buộc (Docker image đã đặt sẵn).
+8. Mã hoá bằng `PhobertTokenizer`; câu dài hơn `max_length` (toxicity 256, hate_speech/sentiment 128) được cắt kiểu **head + tail** (25% đầu, 75% cuối). Nhãn = `argmax(log(prob) + class_bias)`; `probabilities` và `confidence` là xác suất softmax gốc.
+
+Từ điển lấy từ `app/teencode.xlsx` và `app/emoji.xlsx`. Sau khi sửa xlsx, chạy `python scripts/build_dictionaries.py` để sinh lại `app/data/*.json` (`--check` để kiểm tra JSON còn khớp xlsx; unit test cũng kiểm tra điều này). Service sẽ cảnh báo nếu model được train với từ điển khác (so mã băm xlsx ghi trong `task_meta.json`).
 
 ### Nhãn đầu ra của từng mô hình (`app/config.py`)
 
@@ -299,7 +315,7 @@ AI_SERVICE_API_KEY=<your-ai-service-api-key>
 AI_BATCH_SIZE=8
 ```
 
-> Lưu ý: Thư mục `ai-service/models/` cần chứa 3 subfolder `toxicity/`, `hate_speech/`, `sentiment/` (tải từ Hugging Face `sHunOrinn/social-comment-models` nếu chưa có).
+> Lưu ý: Thư mục `ai-service/models/` cần chứa 3 subfolder `toxicity/`, `hate_speech/`, `sentiment/` giải nén từ `ai_service_models.zip` do notebook Colab (Cell 14) xuất ra, xem mục [Gắn model từ Colab](#gắn-model-từ-colab). Cần Java ≥ 8 và chạy `python scripts/setup_vncorenlp.py` một lần để có bộ tách từ VnCoreNLP. Biến môi trường tuỳ chọn: `AI_SEGMENTER` (`auto` / `vncorenlp` / `pyvi`), `VNCORENLP_DIR`, `AI_MODEL_DIR`.
 
 Khởi chạy server AI tại `http://127.0.0.1:8000`:
 ```bash
@@ -355,7 +371,7 @@ docker build -t sca-backend ./backend
 docker build -t sca-frontend ./frontend
 ```
 
-- **`ai-service/Dockerfile`:** Cài đặt Python 3.12 và PyTorch (CPU wheel), chạy Uvicorn trên cổng `8000`. Ngoài ra có `ai-service/Dockerfile.vercel` tự động tải model từ Hugging Face (`sHunOrinn/social-comment-models`).
+- **`ai-service/Dockerfile`:** Cài đặt Python 3.12, JRE (cho VnCoreNLP) và PyTorch (CPU wheel), tải VnCoreNLP lúc build, chạy Uvicorn trên cổng `8000` (mount `ai-service/models/` vào `/app/models`). Ngoài ra có `ai-service/Dockerfile.vercel` tự động tải model từ Hugging Face (`sHunOrinn/social-comment-models`); repo đó phải chứa model xuất từ notebook (có `task_meta.json`), model định dạng cũ sẽ làm build dừng.
 - **`backend/Dockerfile`:** Đóng gói và chạy ứng dụng Spring Boot (Java 25, cổng `8080`).
 - **`frontend/Dockerfile`:** Build bản static SPA và phục vụ qua `caddy` theo cấu hình `frontend/Caddyfile` (`try_files {path} /index.html`).
 
