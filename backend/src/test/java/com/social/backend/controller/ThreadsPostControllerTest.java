@@ -23,6 +23,8 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -43,6 +45,13 @@ class ThreadsPostControllerTest {
     void setUp() {
         ThreadsPostController controller = new ThreadsPostController(threadsPostService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    private static MockHttpSession ownerSession() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("threads_user_id", "owner_123");
+        session.setAttribute("threads_access_token", "valid_token");
+        return session;
     }
 
     @Nested
@@ -114,9 +123,10 @@ class ThreadsPostControllerTest {
         @DisplayName("TC-API-020: Lấy chi tiết bài viết tồn tại -> 200 OK kèm thông tin bài viết")
         void shouldReturn200WhenPostExists() throws Exception {
             PostDto postDto = new PostDto("post_999", "Nội dung bài viết mẫu", "https://threads.net/p/999", "IMAGE_POST", "2026-11-05T08:00:00Z", 12, true);
+            when(threadsPostService.isPostOwnedBy("post_999", "owner_123")).thenReturn(true);
             when(threadsPostService.getPostById("post_999")).thenReturn(Optional.of(postDto));
 
-            mockMvc.perform(get("/api/posts/post_999"))
+            mockMvc.perform(get("/api/posts/post_999").session(ownerSession()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value("post_999"))
                     .andExpect(jsonPath("$.text").value("Nội dung bài viết mẫu"))
@@ -126,10 +136,30 @@ class ThreadsPostControllerTest {
         @Test
         @DisplayName("TC-API-021: Lấy chi tiết bài viết không tồn tại -> 404 Not Found")
         void shouldReturn404WhenPostNotFound() throws Exception {
-            when(threadsPostService.getPostById("non_existing_post")).thenReturn(Optional.empty());
+            when(threadsPostService.isPostOwnedBy("non_existing_post", "owner_123")).thenReturn(false);
 
-            mockMvc.perform(get("/api/posts/non_existing_post"))
+            mockMvc.perform(get("/api/posts/non_existing_post").session(ownerSession()))
                     .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Lấy chi tiết bài viết khi chưa đăng nhập -> 401 Unauthorized")
+        void shouldReturn401WhenNotLoggedIn() throws Exception {
+            mockMvc.perform(get("/api/posts/post_999").session(new MockHttpSession()))
+                    .andExpect(status().isUnauthorized());
+
+            verify(threadsPostService, never()).getPostById(anyString());
+        }
+
+        @Test
+        @DisplayName("Lấy chi tiết bài viết của người khác -> 404 Not Found")
+        void shouldReturn404WhenPostBelongsToAnotherUser() throws Exception {
+            when(threadsPostService.isPostOwnedBy("post_of_other", "owner_123")).thenReturn(false);
+
+            mockMvc.perform(get("/api/posts/post_of_other").session(ownerSession()))
+                    .andExpect(status().isNotFound());
+
+            verify(threadsPostService, never()).getPostById(anyString());
         }
 
         @Test
@@ -147,8 +177,8 @@ class ThreadsPostControllerTest {
         @Test
         @DisplayName("TC-API-023: Lấy danh sách bình luận kèm replies lồng nhau và kết quả AI -> 200 OK")
         void shouldReturn200WithCommentsAndReplies() throws Exception {
-            MockHttpSession session = new MockHttpSession();
-            session.setAttribute("threads_access_token", "valid_token");
+            MockHttpSession session = ownerSession();
+            when(threadsPostService.isPostOwnedBy("post_100", "owner_123")).thenReturn(true);
 
             List<CommentAnalysisDto> mockComments = List.of(
                     // Bình luận cấp 1
@@ -195,8 +225,8 @@ class ThreadsPostControllerTest {
         @Test
         @DisplayName("TC-API-024: Bài viết chưa có bình luận nào trên Threads -> 200 OK với total = 0")
         void shouldReturn200EmptyWhenNoComments() throws Exception {
-            MockHttpSession session = new MockHttpSession();
-            session.setAttribute("threads_access_token", "TH_TOKEN");
+            MockHttpSession session = ownerSession();
+            when(threadsPostService.isPostOwnedBy("post_empty", "owner_123")).thenReturn(true);
 
             when(threadsPostService.getPostCommentsWithAnalysis(eq("post_empty"), any()))
                     .thenReturn(Collections.emptyList());
@@ -206,6 +236,26 @@ class ThreadsPostControllerTest {
                     .andExpect(jsonPath("$.postId").value("post_empty"))
                     .andExpect(jsonPath("$.total").value(0))
                     .andExpect(jsonPath("$.comments.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("Lấy bình luận khi chưa đăng nhập -> 401 Unauthorized, không đọc DB/Threads")
+        void shouldReturn401WhenNotLoggedIn() throws Exception {
+            mockMvc.perform(get("/api/posts/post_100/comments").session(new MockHttpSession()))
+                    .andExpect(status().isUnauthorized());
+
+            verify(threadsPostService, never()).getPostCommentsWithAnalysis(anyString(), any());
+        }
+
+        @Test
+        @DisplayName("Lấy bình luận bài viết của người khác -> 404 Not Found, không đọc DB/Threads")
+        void shouldReturn404WhenPostBelongsToAnotherUser() throws Exception {
+            when(threadsPostService.isPostOwnedBy("post_of_other", "owner_123")).thenReturn(false);
+
+            mockMvc.perform(get("/api/posts/post_of_other/comments").session(ownerSession()))
+                    .andExpect(status().isNotFound());
+
+            verify(threadsPostService, never()).getPostCommentsWithAnalysis(anyString(), any());
         }
     }
 }
