@@ -138,6 +138,19 @@ class ThreadsPostServiceTest {
     }
 
     @Test
+    @DisplayName("isPostOwnedBy - Chỉ true khi bài viết tồn tại và thuộc đúng người dùng")
+    void shouldCheckPostOwnership() {
+        Post post = Post.builder().threadsPostId("post_owned").threadsUserId("owner_123").build();
+        when(postRepository.findByThreadsPostId("post_owned")).thenReturn(Optional.of(post));
+        when(postRepository.findByThreadsPostId("post_missing")).thenReturn(Optional.empty());
+
+        assertTrue(threadsPostService.isPostOwnedBy("post_owned", "owner_123"));
+        assertFalse(threadsPostService.isPostOwnedBy("post_owned", "other_user"));
+        assertFalse(threadsPostService.isPostOwnedBy("post_owned", null));
+        assertFalse(threadsPostService.isPostOwnedBy("post_missing", "owner_123"));
+    }
+
+    @Test
     @DisplayName("TC-API-042: getPostCommentsWithAnalysis - Ưu tiên gọi /conversation lấy cả comment cấp 1 và replies con")
     void shouldFetchConversationWithNestedReplies() {
         // Giả lập dữ liệu trả về từ /conversation gồm 1 comment cấp 1 và 1 reply con
