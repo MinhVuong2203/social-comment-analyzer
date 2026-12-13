@@ -10,8 +10,8 @@ Tất cả các script bên dưới đều mặc định chạy vào bản Produ
 
 ---
 
-## Cách 1: Chạy toàn bộ 48/48 test an toàn trong 1 lệnh duy nhất (`run-full-test.cmd`)
-Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Auth/Redirect** và **User đã đăng nhập** (`Tests run: 48, Failures: 0, Errors: 0, Skipped: 0`).
+## Cách 1: Chạy toàn bộ 58/58 test an toàn trong 1 lệnh duy nhất (`run-full-test.cmd`)
+Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Pre-check**, **Giải thích AI**, **So sánh & Bản đồ nhiệt**, **Auth/Redirect** và **User đã đăng nhập** (`Tests run: 58, Failures: 0, Errors: 0, Skipped: 0`).
 
 1. **Mở Chrome chế độ E2E (port `9222`) và đăng nhập Threads:**
    ```powershell
@@ -23,20 +23,20 @@ Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Auth/R
    ```powershell
    .\run-full-test.cmd
    ```
-   > **Cơ chế:** Chỉ các test gắn `@Tag("user-auth")` (9 test User đã đăng nhập) mới dùng cửa sổ Chrome `9222`; toàn bộ 39 test còn lại (Admin, AI Report Admin, `UserAuthUiTest`, redirect `/login` & `/admin/login`) tự động mở cửa sổ Chrome sạch riêng rồi tự đóng sau khi chạy xong. Các test ghi/thay đổi dữ liệu hoặc đăng xuất (`@Tag("mutating")`) được tách riêng để không ảnh hưởng Production và giữ `Skipped: 0`.
+   > **Cơ chế:** Chỉ các test gắn `@Tag("user-auth")` (18 test User đã đăng nhập) mới dùng cửa sổ Chrome `9222`; toàn bộ 40 test còn lại (Admin, AI Report Admin, `UserAuthUiTest`, redirect `/login`, `/pre-check` & `/admin/login`) tự động mở cửa sổ Chrome sạch riêng rồi tự đóng sau khi chạy xong. Các test ghi/thay đổi dữ liệu hoặc đăng xuất (`@Tag("mutating")`) được tách riêng để không ảnh hưởng Production và giữ `Skipped: 0`.
 
 ---
 
 ## Cách 2: Chạy tách riêng từng nhóm
 
-### A. Chạy Admin, AI Report Admin & Auth/Redirect (`39/39`, không cần đăng nhập Threads)
+### A. Chạy Admin, AI Report Admin & Auth/Redirect (`40/40`, không cần đăng nhập Threads)
 ```powershell
 .\run-all-test.cmd
 ```
 * Bỏ qua nhóm `@Tag("user-auth")` và `@Tag("mutating")` qua `-DexcludedGroups="user-auth,mutating"`.
-* Kết quả mong đợi: `Tests run: 39, Failures: 0, Errors: 0, Skipped: 0`.
+* Kết quả mong đợi: `Tests run: 40, Failures: 0, Errors: 0, Skipped: 0`.
 
-### B. Chạy riêng màn hình User đã đăng nhập (`9/9`)
+### B. Chạy riêng màn hình User đã đăng nhập (`18/18`)
 1. Mở Chrome E2E và đăng nhập Threads (giữ cửa sổ mở):
    ```powershell
    .\start-chrome.cmd
@@ -45,7 +45,7 @@ Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Auth/R
    ```powershell
    .\run-user-test.cmd
    ```
-* Kết quả mong đợi: `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`.
+* Kết quả mong đợi: `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0`.
 
 ### C. Chạy nhóm test ghi DB / đăng xuất trên Local hoặc Test DB (`3/3`)
 > Chỉ chạy trên môi trường Local/Test DB (mặc định `http://localhost:5173`), tránh làm thay đổi dữ liệu hoặc rớt phiên Production:
