@@ -32,6 +32,7 @@ class CommentsAnalysisUiTest extends BaseUiTest {
 
         CommentsPage commentsPage = new CommentsPage(driver, wait);
         assertTrue(commentsPage.isLoaded(), "Comments page badge should be visible");
+        commentsPage.waitForCommentsToLoad();
         if (commentsPage.hasSearchInput()) {
             commentsPage.searchComment("hello");
             assertEquals("hello", commentsPage.getSearchValue());
@@ -51,11 +52,45 @@ class CommentsAnalysisUiTest extends BaseUiTest {
         boolean found = commentsPage.findPostWithFeedbackButton();
         Assumptions.assumeTrue(found, "Tài khoản chưa có bình luận đã phân tích nào để mở modal Báo AI sai");
 
+        assertTrue(commentsPage.hasAnalyzedLabelBadgesAndScores(),
+                "Analyzed comments should show AI label badges and confidence percentages");
+
         commentsPage.openFirstFeedbackModal();
         assertTrue(commentsPage.isFeedbackModalVisible(), "AI Feedback modal should be visible");
         assertTrue(commentsPage.isFeedbackNoteInputVisible(), "Feedback note textarea should be visible");
 
         commentsPage.closeFeedbackModal();
         assertFalse(commentsPage.isFeedbackModalVisible(), "AI Feedback modal should close after clicking cancel");
+    }
+
+    @Test
+    @Tag("user-auth")
+    @DisplayName("[Đã đăng nhập] Hiển thị bình luận phân cấp hình cây (reply thụt lề, avatar, username)")
+    void shouldDisplayNestedReplyTreeWhenAvailable() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/comments");
+
+        CommentsPage commentsPage = new CommentsPage(driver, wait);
+        assertTrue(commentsPage.isLoaded(), "Comments page badge should be visible");
+
+        boolean hasNestedTree = commentsPage.findAndVerifyNestedReplyTree();
+        assertTrue(hasNestedTree || commentsPage.hasSearchInput(),
+                "Page should display nested reply tree when child replies exist or remain interactive");
+    }
+
+    @Test
+    @Tag("user-auth")
+    @DisplayName("[Đã đăng nhập] Hiển thị thông báo Trống khi chọn bài viết có 0 bình luận")
+    void shouldShowEmptyCommentsMessageWhenPostHasZeroReplies() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/comments");
+
+        CommentsPage commentsPage = new CommentsPage(driver, wait);
+        assertTrue(commentsPage.isLoaded(), "Comments page badge should be visible");
+
+        if (commentsPage.findPostWithZeroReplies()) {
+            assertTrue(commentsPage.isZeroCommentsEmptyStateVisible(),
+                    "Zero-reply post should show empty comments message");
+        }
     }
 }

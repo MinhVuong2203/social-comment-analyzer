@@ -23,14 +23,43 @@ class OverviewUiTest extends BaseUiTest {
 
     @Test
     @Tag("user-auth")
-    @DisplayName("[Đã đăng nhập] Hiển thị Overview: Summary, Sentiment và nút Quét & Phân tích")
+    @DisplayName("[Đã đăng nhập] Hiển thị Overview: Summary, Toxicity, Sentiment và nút Quét & Phân tích")
     void shouldDisplayOverviewCardsWhenAuthenticated() {
         Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
         openHashRoute("/overview");
 
         OverviewPage overviewPage = new OverviewPage(driver, wait);
         assertTrue(overviewPage.isLoaded(), "AI Analysis Summary card should be visible");
+        assertTrue(overviewPage.hasSummaryMetrics(), "Summary metrics (Replies & PhoBERT confidence) should render");
         assertTrue(overviewPage.isSentimentVisible(), "Sentiment card should be visible");
+        assertTrue(overviewPage.isToxicityCardVisible(), "Toxicity card with 4 risk levels should be visible");
         assertTrue(overviewPage.isScanButtonVisible(), "Scan & Analyze button should be visible");
+    }
+
+    @Test
+    @Tag("user-auth")
+    @DisplayName("[Đã đăng nhập] Hiển thị Avatar và Username trên thanh Header")
+    void shouldDisplayUserProfileBadgeInHeaderWhenAuthenticated() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/overview");
+
+        OverviewPage overviewPage = new OverviewPage(driver, wait);
+        assertTrue(overviewPage.isHeaderUserProfileVisible(),
+                "Header should show user avatar/fallback and username badge");
+    }
+
+    @Test
+    @Tag("user-auth")
+    @Tag("mutating")
+    @DisplayName("[Local/Test DB] Bấm Quét & Phân tích trên Overview và hiển thị kết quả")
+    void shouldTriggerScanAnalysisWhenMutatingEnabled() {
+        Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");
+        openHashRoute("/overview");
+
+        OverviewPage overviewPage = new OverviewPage(driver, wait);
+        assertTrue(overviewPage.isScanButtonVisible(), "Scan & Analyze button should be visible");
+        overviewPage.clickScanButton();
+        overviewPage.waitForToastToDisappear();
+        assertTrue(overviewPage.isLoaded(), "Overview summary should remain visible after analysis");
     }
 }

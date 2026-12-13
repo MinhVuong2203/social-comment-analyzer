@@ -1,6 +1,7 @@
 package com.social.e2e.pages;
 
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -36,6 +37,14 @@ public class CommentsPage {
             "//h3[contains(normalize-space(), 'Báo AI dự đoán sai') or contains(normalize-space(), 'góp ý nhãn AI')]");
     private final By feedbackModalNoteTextarea = By.cssSelector("textarea[placeholder*='Đây chỉ là câu đùa']");
     private final By feedbackModalCancelButton = By.xpath("//form//button[normalize-space()='Hủy']");
+    private final By analyzedLabelBadges = By.cssSelector(".rc-metric-item .rc-seg.active");
+    private final By analyzedScorePercentages = By.cssSelector(".rc-metric-item .rc-metric-pct");
+    private final By toggleRepliesButtons = By.cssSelector(".rc-toggle-replies-btn");
+    private final By nestedContainers = By.cssSelector(".rc-nested-container");
+    private final By childReplyCards = By.cssSelector(".rc-nested-container .rc-child-wrap .rc-child-card");
+    private final By commentAvatars = By.cssSelector(".rc-avatar-container");
+    private final By commentUsernames = By.cssSelector(".rc-username");
+    private final By emptyCommentsTitle = By.cssSelector(".ct-empty-comments .ct-empty-title");
 
     public CommentsPage(WebDriver driver, WebDriverWait wait) {
         this.driver = driver;
@@ -140,7 +149,9 @@ public class CommentsPage {
         if (buttons.isEmpty()) {
             throw new IllegalStateException("No AI feedback trigger button found on comments page");
         }
-        wait.until(ExpectedConditions.elementToBeClickable(buttons.get(0))).click();
+        WebElement target = buttons.get(0);
+        ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block:'center'});", target);
+        wait.until(ExpectedConditions.elementToBeClickable(target)).click();
         wait.until(ExpectedConditions.visibilityOfElementLocated(feedbackModalHeading));
     }
 
@@ -156,5 +167,90 @@ public class CommentsPage {
     public void closeFeedbackModal() {
         wait.until(ExpectedConditions.elementToBeClickable(feedbackModalCancelButton)).click();
         wait.until(ExpectedConditions.invisibilityOfElementLocated(feedbackModalHeading));
+    }
+
+    public boolean hasAnalyzedLabelBadgesAndScores() {
+        List<WebElement> badges = driver.findElements(analyzedLabelBadges);
+        List<WebElement> scores = driver.findElements(analyzedScorePercentages);
+        return !badges.isEmpty() && !scores.isEmpty()
+                && scores.get(0).getText().contains("%");
+    }
+
+    public boolean findPostWithZeroReplies() {
+        waitForCommentsToLoad();
+        WebElement selectEl = driver.findElement(postSelect);
+        String currentVal = selectEl.getAttribute("value");
+        Select select = new Select(selectEl);
+        for (WebElement opt : select.getOptions()) {
+            String val = opt.getAttribute("value");
+            if (val != null && !val.isEmpty() && opt.getText().contains("(0 replies)")) {
+                if (!val.equals(currentVal)) {
+                    selectPostByValue(val);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isZeroCommentsEmptyStateVisible() {
+        List<WebElement> titles = driver.findElements(emptyCommentsTitle);
+        return !titles.isEmpty() && titles.get(0).isDisplayed()
+                && titles.get(0).getText().contains("Chưa có bình luận nào");
+    }
+
+    public boolean findAndVerifyNestedReplyTree() {
+        waitForCommentsToLoad();
+        if (expandAndCheckNestedTreeOnCurrentPost()) {
+            return true;
+        }
+
+        WebElement selectEl = driver.findElement(postSelect);
+        String currentVal = selectEl.getAttribute("value");
+        List<String> candidates = new ArrayList<>();
+        for (WebElement opt : new Select(selectEl).getOptions()) {
+            String val = opt.getAttribute("value");
+            if (val != null && !val.isEmpty() && !val.equals(currentVal) && !opt.getText().contains("(0 replies)")) {
+                candidates.add(val);
+            }
+        }
+
+        int checked = 0;
+        for (String val : candidates) {
+            if (checked >= 4) {
+                break;
+            }
+            checked++;
+            selectPostByValue(val);
+            if (expandAndCheckNestedTreeOnCurrentPost()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void selectPostByValue(String val) {
+        WebElement freshSelect = wait.until(ExpectedConditions.elementToBeClickable(postSelect));
+        new Select(freshSelect).selectByValue(val);
+        try {
+            new WebDriverWait(driver, Duration.ofSeconds(2))
+                    .until(ExpectedConditions.presenceOfElementLocated(refreshButtonLoading));
+        } catch (TimeoutException ignored) {
+            // Fast response may complete before spinner appears
+        }
+        waitForCommentsToLoad();
+    }
+
+    private boolean expandAndCheckNestedTreeOnCurrentPost() {
+        if (driver.findElements(nestedContainers).isEmpty() && !driver.findElements(toggleRepliesButtons).isEmpty()) {
+            wait.until(ExpectedConditions.elementToBeClickable(driver.findElements(toggleRepliesButtons).get(0))).click();
+            wait.until(ExpectedConditions.presenceOfElementLocated(nestedContainers));
+        }
+        List<WebElement> nested = driver.findElements(nestedContainers);
+        List<WebElement> children = driver.findElements(childReplyCards);
+        List<WebElement> avatars = driver.findElements(commentAvatars);
+        List<WebElement> usernames = driver.findElements(commentUsernames);
+        return !nested.isEmpty() && !children.isEmpty() && !avatars.isEmpty() && !usernames.isEmpty()
+                && children.get(0).isDisplayed();
     }
 }
