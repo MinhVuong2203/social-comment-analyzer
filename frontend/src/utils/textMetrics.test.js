@@ -4,6 +4,8 @@
 
 import {
   calculateNetSentimentScore,
+  calculateControversyScore,
+  evaluateControversyLevel,
   calculateSafeRatio,
   evaluateSafetyStatus,
   formatCompactNumber,
@@ -55,7 +57,18 @@ export function runTextMetricsTests() {
   assert(truncateText("Đây là một chuỗi văn bản rất dài cần cắt bớt", 15).endsWith("..."), "Có dấu ba chấm");
   assert(truncateText("", 10) === "", "Chuỗi rỗng");
 
-  console.log(">>> [SUCCESS] Toàn bộ 16 kịch bản kiểm thử textMetrics.js ĐÃ ĐẠT (PASSED)!");
+  // 6. calculateControversyScore & evaluateControversyLevel
+  assert(calculateControversyScore(38, 40, 80) === 89.4, "38 pos, 40 neg / 80 (k=5) -> 89.4");
+  assert(calculateControversyScore(38, 40, 80, 0) === 95.0, "38 pos, 40 neg / 80 (raw) -> 95.0");
+  assert(calculateControversyScore(1, 1, 2) === 28.6, "1 pos, 1 neg / 2 (k=5) -> 28.6");
+  assert(calculateControversyScore(0, 0, 30) === 0, "100% trung tính -> 0");
+  assert(calculateControversyScore(0, 40, 40) === 0, "100% tiêu cực -> 0");
+  assert(calculateControversyScore(0, 0, 0) === 0, "0 bình luận -> 0");
+  assert(evaluateControversyLevel(75).level === 'HIGH', ">= 60 -> HIGH");
+  assert(evaluateControversyLevel(45).level === 'MEDIUM', "30-59.9 -> MEDIUM");
+  assert(evaluateControversyLevel(12).level === 'LOW', "< 30 -> LOW");
+
+  console.log(">>> [SUCCESS] Toàn bộ 25 kịch bản kiểm thử textMetrics.js ĐÃ ĐẠT (PASSED)!");
   return true;
 }
 

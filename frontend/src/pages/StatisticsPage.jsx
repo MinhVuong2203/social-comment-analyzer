@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import '../assets/styles/StatisticsPage.css';
 import { apiService } from '../services/apiService';
 import { useVipStatus } from '../hooks/useVipStatus';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import PostComparisonView from '../components/statistics/PostComparisonView';
+import ToxicHeatmapView from '../components/statistics/ToxicHeatmapView';
 
 const SENTIMENT_COLORS = {
   POSITIVE: '#10b981',
@@ -304,7 +306,12 @@ function StatisticsContent({ stats }) {
 
 export default function StatisticsPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const vipStatus = useVipStatus();
+  const tabParam = searchParams.get('tab');
+  const initialView = tabParam === 'compare' || tabParam === 'heatmap' ? tabParam : 'detail';
+  const [activeView, setActiveView] = useState(initialView);
+  const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(true);
   const [selectedPostId, setSelectedPostId] = useState(null);
@@ -316,13 +323,29 @@ export default function StatisticsPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState(null);
 
+  const handleSwitchView = (view) => {
+    setActiveView(view);
+    if (view === 'compare' || view === 'heatmap') {
+      setSearchParams({ tab: view }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const handleOpenPostDetail = (postId) => {
+    setExportError(null);
+    setAnalyzeError(null);
+    setSelectedPostId(postId);
+    handleSwitchView('detail');
+  };
+
   useEffect(() => {
     let ignore = false;
     apiService.getPosts()
       .then(list => {
         if (ignore) return;
         setPosts(list || []);
-        setSelectedPostId(list?.[0]?.id ?? null);
+        setSelectedPostId(prev => prev ?? list?.[0]?.id ?? null);
       })
       .catch(err => {
         if (!ignore) setError(err.message);
@@ -374,6 +397,7 @@ export default function StatisticsPage() {
       await apiService.analyzePost(selectedPostId);
       const fresh = await apiService.getPostStatistics(selectedPostId);
       setResult({ postId: selectedPostId, stats: fresh });
+      setAnalyticsRefreshKey(k => k + 1);
       vipStatus.refresh();
     } catch (err) {
       setAnalyzeError(`${err.message}. Hãy chắc chắn AI Service đang chạy.`);
@@ -416,8 +440,8 @@ export default function StatisticsPage() {
   return (
     <div className="st-wrap">
 
-      {/* ── Quota Banner (non-VIP) ── */}
-      {!vipStatus.loading && !vipStatus.isVipOrAdmin && (
+      {/* ── Quota Banner (non-VIP, hiển thị ở chế độ chi tiết nơi có nút xuất báo cáo) ── */}
+      {activeView === 'detail' && !vipStatus.loading && !vipStatus.isVipOrAdmin && (
         <div style={{
           padding: '7px 10px',
           background: vipStatus.remainingExports === 0
@@ -460,14 +484,26 @@ export default function StatisticsPage() {
       <div className="st-hero">
         <div className="st-hero-left">
           <div className="st-hero-title-row">
-            <span className="st-hero-icon">〜</span>
-            <h2 className="st-hero-title">Thống kê Threads Post</h2>
+            <span className="st-hero-icon">
+              {activeView === 'compare' ? '⚖' : activeView === 'heatmap' ? '▦' : '〜'}
+            </span>
+            <h2 className="st-hero-title">
+              {activeView === 'compare'
+                ? 'So sánh giữa các bài viết'
+                : activeView === 'heatmap'
+                  ? 'Bản đồ nhiệt khung giờ'
+                  : 'Thống kê Threads Post'}
+            </h2>
           </div>
           <p className="st-hero-sub">
-            {stats ? `Báo cáo tổng quan dữ liệu ${stats.totalReplies} replies` : 'Báo cáo tổng quan theo bài viết'}
+            {activeView === 'compare'
+              ? 'Xếp hạng theo tỉ lệ Toxic, Net Sentiment & Điểm tranh cãi'
+              : activeView === 'heatmap'
+                ? 'Phân bố bình luận độc hại theo giờ × thứ trong tuần'
+                : (stats ? `Báo cáo tổng quan dữ liệu ${stats.totalReplies} replies` : 'Báo cáo tổng quan theo bài viết')}
           </p>
         </div>
-        {badge && (
+        {activeView === 'detail' && badge && (
           <span className={`st-hero-badge ${badge.modifier}`}>
             <span className="st-hero-badge-dot" />
             {badge.label}
@@ -475,71 +511,119 @@ export default function StatisticsPage() {
         )}
       </div>
 
-      {/* ── Chọn bài viết ── */}
-      {posts.length > 0 && (
-        <select
-          className="st-post-select"
-          aria-label="Chọn bài viết"
-          value={selectedPostId ?? ''}
-          disabled={analyzing}
-          onChange={e => handleSelectPost(e.target.value)}
+      {/* ── Chuyển chế độ: Chi tiết 1 bài | So sánh bài viết | Bản đồ nhiệt ── */}
+      <div className="st-subtabs" role="tablist" aria-label="Chế độ thống kê">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'detail'}
+          className={`st-subtab ${activeView === 'detail' ? 'st-subtab--active' : ''}`}
+          onClick={() => handleSwitchView('detail')}
         >
-          {posts.map(p => (
-            <option key={p.id} value={p.id}>
-              {p.text?.trim() ? p.text.trim().slice(0, 70) : `Bài viết ${p.id}`}
-            </option>
-          ))}
-        </select>
-      )}
+          Chi tiết 1 bài
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'compare'}
+          className={`st-subtab ${activeView === 'compare' ? 'st-subtab--active' : ''}`}
+          onClick={() => handleSwitchView('compare')}
+        >
+          So sánh bài viết
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'heatmap'}
+          className={`st-subtab ${activeView === 'heatmap' ? 'st-subtab--active' : ''}`}
+          onClick={() => handleSwitchView('heatmap')}
+        >
+          Bản đồ nhiệt
+        </button>
+      </div>
 
-      {pageError && <p className="st-error">⚠️ {pageError}</p>}
-      {loading && <p className="st-empty">Đang tải thống kê...</p>}
-      {!loading && !pageError && posts.length === 0 && (
-        <p className="st-empty">Chưa có bài viết nào để thống kê.</p>
-      )}
-
-      {stats && !stats.repliesSynced && (
-        <p className="st-error">
-          ⚠️ Không lấy được reply từ Threads, số liệu dưới đây chỉ từ dữ liệu đã lưu. Hãy thử đăng nhập lại.
-        </p>
-      )}
-
-      {pendingReplies > 0 && (
-        <div className="st-analyze">
-          <span className="st-analyze-text">{pendingReplies} reply chưa được phân tích</span>
-          <button className="st-analyze-btn" onClick={handleAnalyze} disabled={analyzing}>
-            {analyzing ? 'Đang phân tích...' : 'Phân tích ngay'}
-          </button>
-        </div>
-      )}
-      {analyzeError && <p className="st-error">⚠️ {analyzeError}</p>}
-
-      {stats && <StatisticsContent stats={stats} />}
-
-      {/* ── Export ── */}
-      {stats && (
+      {activeView === 'compare' ? (
+        <PostComparisonView
+          onSelectPost={handleOpenPostDetail}
+          onGoToDetail={() => handleSwitchView('detail')}
+          refreshKey={analyticsRefreshKey}
+        />
+      ) : activeView === 'heatmap' ? (
+        <ToxicHeatmapView
+          posts={posts}
+          onSelectPost={handleOpenPostDetail}
+          onGoToDetail={() => handleSwitchView('detail')}
+          refreshKey={analyticsRefreshKey}
+        />
+      ) : (
         <>
-          <button
-            className="st-export-btn"
-            onClick={handleExport}
-            disabled={exporting || stats.totalReplies === 0}
-          >
-            ↑ {exporting ? 'Đang xuất...' : 'Xuất dữ liệu báo cáo'}
-          </button>
-          <div className="st-export-formats">
-            {EXPORT_FORMATS.map(f => (
-              <button
-                key={f.id}
-                className={`st-format-btn ${exportFormat === f.id ? 'st-format-btn--active' : ''}`}
-                aria-pressed={exportFormat === f.id}
-                onClick={() => setExportFormat(f.id)}
-              >
-                <span className="st-format-icon">{f.icon}</span>
-                {f.label}
+          {/* ── Chọn bài viết ── */}
+          {posts.length > 0 && (
+            <select
+              className="st-post-select"
+              aria-label="Chọn bài viết"
+              value={selectedPostId ?? ''}
+              disabled={analyzing}
+              onChange={e => handleSelectPost(e.target.value)}
+            >
+              {posts.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.text?.trim() ? p.text.trim().slice(0, 70) : `Bài viết ${p.id}`}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {pageError && <p className="st-error">⚠️ {pageError}</p>}
+          {loading && <p className="st-empty">Đang tải thống kê...</p>}
+          {!loading && !pageError && posts.length === 0 && (
+            <p className="st-empty">Chưa có bài viết nào để thống kê.</p>
+          )}
+
+          {stats && !stats.repliesSynced && (
+            <p className="st-error">
+              ⚠️ Không lấy được reply từ Threads, số liệu dưới đây chỉ từ dữ liệu đã lưu. Hãy thử đăng nhập lại.
+            </p>
+          )}
+
+          {pendingReplies > 0 && (
+            <div className="st-analyze">
+              <span className="st-analyze-text">{pendingReplies} reply chưa được phân tích</span>
+              <button className="st-analyze-btn" onClick={handleAnalyze} disabled={analyzing}>
+                {analyzing ? 'Đang phân tích...' : 'Phân tích ngay'}
               </button>
-            ))}
-          </div>
-          {exportError && <p className="st-error">⚠️ {exportError}</p>}
+            </div>
+          )}
+          {analyzeError && <p className="st-error">⚠️ {analyzeError}</p>}
+
+          {stats && <StatisticsContent stats={stats} />}
+
+          {/* ── Export ── */}
+          {stats && (
+            <>
+              <button
+                className="st-export-btn"
+                onClick={handleExport}
+                disabled={exporting || stats.totalReplies === 0}
+              >
+                ↑ {exporting ? 'Đang xuất...' : 'Xuất dữ liệu báo cáo'}
+              </button>
+              <div className="st-export-formats">
+                {EXPORT_FORMATS.map(f => (
+                  <button
+                    key={f.id}
+                    className={`st-format-btn ${exportFormat === f.id ? 'st-format-btn--active' : ''}`}
+                    aria-pressed={exportFormat === f.id}
+                    onClick={() => setExportFormat(f.id)}
+                  >
+                    <span className="st-format-icon">{f.icon}</span>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {exportError && <p className="st-error">⚠️ {exportError}</p>}
+            </>
+          )}
         </>
       )}
 
