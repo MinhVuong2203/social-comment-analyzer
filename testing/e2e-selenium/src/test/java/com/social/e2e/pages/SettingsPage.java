@@ -1,7 +1,9 @@
 package com.social.e2e.pages;
 
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
@@ -27,11 +29,15 @@ public class SettingsPage {
     }
 
     public void selectLightTheme() {
-        wait.until(ExpectedConditions.elementToBeClickable(lightThemeButton)).click();
+        WebElement btn = wait.until(ExpectedConditions.elementToBeClickable(lightThemeButton));
+        ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block:'center'});", btn);
+        btn.click();
     }
 
     public void selectDarkTheme() {
-        wait.until(ExpectedConditions.elementToBeClickable(darkThemeButton)).click();
+        WebElement btn = wait.until(ExpectedConditions.elementToBeClickable(darkThemeButton));
+        ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView({block:'center'});", btn);
+        btn.click();
     }
 
     public String getCurrentDataTheme() {

@@ -14,8 +14,9 @@ export default function LoginPage() {
     const location = useLocation();
 
     const [blockedInfo, setBlockedInfo] = useState(null);
+    const [oauthError, setOauthError] = useState(null);
 
-    // Bắt tham số báo lỗi khóa tài khoản từ OAuth callback hoặc redirect
+    // Bắt tham số báo lỗi khóa tài khoản hoặc hủy ủy quyền từ OAuth callback / redirect
     useEffect(() => {
         const parseParams = () => {
             if (location.state && location.state.blocked) {
@@ -23,6 +24,7 @@ export default function LoginPage() {
                     until: location.state.until || null,
                     reason: location.state.reason || null,
                 });
+                setOauthError(null);
                 return;
             }
 
@@ -34,11 +36,19 @@ export default function LoginPage() {
                 search = window.location.search;
             }
             const params = new URLSearchParams(search);
-            if (params.get("error") === "account_blocked") {
+            const errorCode = params.get("error");
+            if (errorCode === "account_blocked") {
                 setBlockedInfo({
                     until: params.get("until") || null,
                     reason: params.get("reason") || null,
                 });
+                setOauthError(null);
+            } else if (errorCode === "access_denied") {
+                setBlockedInfo(null);
+                setOauthError("Bạn đã hủy cấp quyền đăng nhập Threads. Vui lòng thử lại để tiếp tục sử dụng.");
+            } else if (errorCode) {
+                setBlockedInfo(null);
+                setOauthError("Đăng nhập Threads không thành công. Vui lòng thử lại.");
             }
         };
         parseParams();
@@ -199,6 +209,35 @@ export default function LoginPage() {
                                             </div>
                                         )}
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Thông báo lỗi hủy / từ chối ủy quyền OAuth */}
+                    {oauthError && (
+                        <div className="mb-5 rounded-xl bg-[#3a0d12]/70 ring-1 ring-[#ffb4ab]/30 p-3.5" role="alert">
+                            <div className="flex items-start gap-3">
+                                <span className="material-symbols-outlined text-[20px] text-[#ffb4ab] shrink-0">
+                                    error
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <h3 className="text-[13px] font-semibold text-[#ffb4ab]">
+                                            Đăng nhập bị hủy
+                                        </h3>
+                                        <button
+                                            type="button"
+                                            onClick={() => setOauthError(null)}
+                                            className="text-[#ffb4ab]/70 hover:text-white transition -mt-0.5"
+                                            title="Đóng thông báo"
+                                        >
+                                            <span className="material-symbols-outlined text-[16px]">close</span>
+                                        </button>
+                                    </div>
+                                    <p className="mt-1 text-[12px] leading-[18px] text-[#e2e2eb]/90">
+                                        {oauthError}
+                                    </p>
                                 </div>
                             </div>
                         </div>
