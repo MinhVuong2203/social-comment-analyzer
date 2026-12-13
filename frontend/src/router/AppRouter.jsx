@@ -29,6 +29,24 @@ function ProtectedRoute({ children }) {
     return children;
 }
 
+function hasValidAdminSession() {
+    try {
+        const raw = localStorage.getItem("admin_auth") || sessionStorage.getItem("admin_auth");
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed && typeof parsed === "object" && Object.keys(parsed).length > 0);
+    } catch {
+        return false;
+    }
+}
+
+function AdminProtectedRoute({ children }) {
+    if (!hasValidAdminSession()) {
+        return <Navigate to="/admin/login" replace />;
+    }
+    return children;
+}
+
 function AppLayout() {
     return (
         <div style={{
@@ -54,10 +72,10 @@ function AppRouter() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/admin/login" element={<AdminLoginPage />} />
                 <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-                <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-                <Route path="/admin/users" element={<AdminUsersPage />} />
-                <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
-                <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
+                <Route path="/admin/dashboard" element={<AdminProtectedRoute><AdminDashboardPage /></AdminProtectedRoute>} />
+                <Route path="/admin/users" element={<AdminProtectedRoute><AdminUsersPage /></AdminProtectedRoute>} />
+                <Route path="/admin/subscriptions" element={<AdminProtectedRoute><AdminSubscriptionsPage /></AdminProtectedRoute>} />
+                <Route path="/admin/feedback" element={<AdminProtectedRoute><AdminFeedbackPage /></AdminProtectedRoute>} />
 
                 {/* Protected User App */}
                 <Route element={
