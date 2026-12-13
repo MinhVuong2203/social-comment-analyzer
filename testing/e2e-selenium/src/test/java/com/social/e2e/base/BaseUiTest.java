@@ -67,6 +67,14 @@ public abstract class BaseUiTest {
         }
 
         driver = new ChromeDriver(options);
+        if (attachedToExistingChrome) {
+            try {
+                driver.switchTo().window(driver.getWindowHandle());
+                driver.manage().window().maximize();
+            } catch (Exception ignored) {
+                // Ignore if existing Chrome window rejects resize/focus
+            }
+        }
         wait = new WebDriverWait(driver, Duration.ofSeconds(25));
 
         if (!apiUrl.isEmpty() && !sessionCookie.isEmpty()) {
