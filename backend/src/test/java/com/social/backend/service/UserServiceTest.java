@@ -127,6 +127,27 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("H7: Lock user throws IllegalArgumentException for unsupported duration and leaves user unchanged")
+    void testLockUser_ThrowsExceptionWhenDurationInvalid() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                userService.lockUser(1L, "2_DAYS", "test"));
+
+        assertTrue(ex.getMessage().contains("Thời hạn khóa không hợp lệ"));
+        verify(userRepository, never()).findById(anyLong());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("H7: Lock user throws IllegalArgumentException when duration is blank")
+    void testLockUser_ThrowsExceptionWhenDurationBlank() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                userService.lockUser(1L, "   ", "test"));
+
+        assertTrue(ex.getMessage().contains("Thời hạn khóa không hợp lệ"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Unlock user sets status to ACTIVE and clears blockedUntil and reason")
     void testUnlockUser_Success() {
         User blockedUser = User.builder()
