@@ -146,7 +146,7 @@ public class AdminController {
      * POST /api/admin/users/{id}/lock
      */
     @PostMapping("/users/{id}/lock")
-    public ResponseEntity<User> lockUser(
+    public ResponseEntity<?> lockUser(
             @PathVariable Long id,
             @RequestBody(required = false) AdminDto.UserLockRequest request,
             HttpServletRequest httpRequest,
@@ -162,7 +162,7 @@ public class AdminController {
                     ? (String) session.getAttribute("admin_username") : "admin";
             String target = updated.getUsername() != null ? updated.getUsername() : String.valueOf(updated.getId());
 
-            String durationLabel = switch (duration != null ? duration : "PERMANENT") {
+            String durationLabel = switch (duration != null ? duration.trim().toUpperCase() : "PERMANENT") {
                 case "1_DAY" -> "1 ngày";
                 case "7_DAYS" -> "7 ngày";
                 case "30_DAYS" -> "30 ngày";
@@ -175,7 +175,7 @@ public class AdminController {
                     "Khóa tài khoản @" + target + " (Thời hạn: " + durationLabel + reasonText + ")");
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 
@@ -184,7 +184,7 @@ public class AdminController {
      * POST /api/admin/users/{id}/unlock
      */
     @PostMapping("/users/{id}/unlock")
-    public ResponseEntity<User> unlockUser(
+    public ResponseEntity<?> unlockUser(
             @PathVariable Long id,
             HttpServletRequest httpRequest,
             HttpSession session
@@ -199,7 +199,7 @@ public class AdminController {
                     "Mở khóa tài khoản @" + target);
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 
@@ -208,7 +208,7 @@ public class AdminController {
      * PATCH /api/admin/users/{id}/status
      */
     @PatchMapping("/users/{id}/status")
-    public ResponseEntity<User> updateUserStatus(
+    public ResponseEntity<?> updateUserStatus(
             @PathVariable Long id,
             @RequestBody AdminDto.StatusUpdateRequest request,
             HttpServletRequest httpRequest,
@@ -216,14 +216,14 @@ public class AdminController {
     ) {
         validateAdmin(httpRequest, session);
         if (request == null || request.status() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu trạng thái cập nhật (ACTIVE/BLOCKED)");
+            return ResponseEntity.badRequest().body(Map.of("message", "Thiếu trạng thái cập nhật (ACTIVE/BLOCKED)"));
         }
 
         try {
             User updated = userService.updateUserStatus(id, request.status());
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 

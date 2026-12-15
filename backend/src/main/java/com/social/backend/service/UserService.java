@@ -130,21 +130,22 @@ public class UserService {
 
     @Transactional
     public User lockUser(Long userId, String duration, String reason) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId));
+        if (duration == null || duration.isBlank()) {
+            throw new IllegalArgumentException("Thời hạn khóa không hợp lệ");
+        }
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime blockedUntil;
-        if ("1_DAY".equalsIgnoreCase(duration)) {
-            blockedUntil = now.plusDays(1);
-        } else if ("7_DAYS".equalsIgnoreCase(duration)) {
-            blockedUntil = now.plusDays(7);
-        } else if ("30_DAYS".equalsIgnoreCase(duration)) {
-            blockedUntil = now.plusDays(30);
-        } else {
-            // PERMANENT hoặc mặc định 100 năm
-            blockedUntil = now.plusYears(100);
-        }
+        String normalizedDuration = duration.trim().toUpperCase();
+        LocalDateTime blockedUntil = switch (normalizedDuration) {
+            case "1_DAY" -> now.plusDays(1);
+            case "7_DAYS" -> now.plusDays(7);
+            case "30_DAYS" -> now.plusDays(30);
+            case "PERMANENT" -> now.plusYears(100);
+            default -> throw new IllegalArgumentException("Thời hạn khóa không hợp lệ: " + duration);
+        };
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng với ID: " + userId));
 
         user.setStatus(User.UserStatus.BLOCKED);
         user.setBlockedUntil(blockedUntil);
