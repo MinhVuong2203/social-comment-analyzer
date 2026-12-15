@@ -3,6 +3,7 @@ package com.social.backend.integration;
 import com.social.backend.entity.AdminAuditLog;
 import com.social.backend.entity.AnalysisResult;
 import com.social.backend.entity.User;
+import com.social.backend.entity.UserSubscription;
 import com.social.backend.entity.VipPlan;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -170,5 +172,49 @@ class AdminIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(get("/api/admin/toxic-posts-alerts").session(adminSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].threadsPostId").value("hot_toxic_post"));
+    }
+
+    @Test
+    @DisplayName("IT-ADM-005 (BUG-005): PATCH /api/admin/subscriptions/{id}/status với giá trị không hợp lệ trả 400 Bad Request")
+    void shouldReturn400WhenUpdatingSubscriptionWithInvalidStatus() throws Exception {
+        User target = userRepository.save(User.builder()
+                .threadsUserId("u_sub_status")
+                .username("sub_user")
+                .role(User.Role.USER)
+                .status(User.UserStatus.ACTIVE)
+                .build());
+
+        VipPlan plan = vipPlanRepository.findByPlanCode("VIP_30_DAYS")
+                .orElseGet(() -> vipPlanRepository.save(VipPlan.builder()
+                        .planCode("VIP_30_DAYS")
+                        .planName("VIP 30 ngày")
+                        .price(new java.math.BigDecimal("99000"))
+                        .durationDays(30)
+                        .isActive(true)
+                        .build()));
+
+        UserSubscription sub = userSubscriptionRepository.save(UserSubscription.builder()
+                .userId(target.getId())
+                .vipPlanId(plan.getId())
+                .status("PENDING")
+                .build());
+
+        MockHttpSession adminSession = new MockHttpSession();
+        adminSession.setAttribute("admin_logged_in", true);
+        adminSession.setAttribute("admin_username", "admin");
+
+        mockMvc.perform(patch("/api/admin/subscriptions/" + sub.getId() + "/status")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"ABC\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("chỉ nhận: PENDING, ACTIVE, EXPIRED, CANCELLED, FAILED")));
+
+        mockMvc.perform(patch("/api/admin/subscriptions/" + sub.getId() + "/status")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"CANCELLED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 }

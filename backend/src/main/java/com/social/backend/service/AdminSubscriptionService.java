@@ -26,6 +26,10 @@ import java.util.*;
 @Slf4j
 public class AdminSubscriptionService {
 
+    private static final Set<String> VALID_SUBSCRIPTION_STATUSES = Set.of(
+            "PENDING", "ACTIVE", "EXPIRED", "CANCELLED", "FAILED"
+    );
+
     private final VipPlanRepository vipPlanRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
@@ -237,10 +241,22 @@ public class AdminSubscriptionService {
      */
     @Transactional
     public UserSubscription updateSubscriptionStatus(Long id, String status) {
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Trạng thái không hợp lệ (chỉ nhận: PENDING, ACTIVE, EXPIRED, CANCELLED, FAILED)"
+            );
+        }
+
+        String upper = status.trim().toUpperCase(Locale.ROOT);
+        if (!VALID_SUBSCRIPTION_STATUSES.contains(upper)) {
+            throw new IllegalArgumentException(
+                    "Trạng thái không hợp lệ: '" + status + "' (chỉ nhận: PENDING, ACTIVE, EXPIRED, CANCELLED, FAILED)"
+            );
+        }
+
         UserSubscription sub = userSubscriptionRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lượt đăng ký ID: " + id));
 
-        String upper = status.trim().toUpperCase();
         sub.setStatus(upper);
 
         if ("ACTIVE".equals(upper)) {

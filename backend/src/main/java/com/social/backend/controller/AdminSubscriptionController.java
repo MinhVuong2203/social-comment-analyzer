@@ -159,7 +159,8 @@ public class AdminSubscriptionController {
     ) {
         validateAdmin(request, session);
         try {
-            UserSubscription sub = subscriptionService.updateSubscriptionStatus(id, statusRequest.status());
+            String status = statusRequest != null ? statusRequest.status() : null;
+            UserSubscription sub = subscriptionService.updateSubscriptionStatus(id, status);
             return ResponseEntity.ok(sub);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
