@@ -1,12 +1,15 @@
 // Có thể override qua biến môi trường VITE_API_URL, mặc định trỏ về backend ngrok/local
-const API_URL = import.meta.env.VITE_API_URL || "https://provider-egging-stratus.ngrok-free.dev";
+export const ADMIN_API_URL = import.meta.env.VITE_API_URL || "https://provider-egging-stratus.ngrok-free.dev";
+
+export const getAdminHeaders = () => ({
+    "Content-Type": "application/json",
+    "ngrok-skip-browser-warning": "true",
+});
 
 export const loginAdmin = async (username, password) => {
-    const response = await fetch(`${API_URL}/api/admin/login`, {
+    const response = await fetch(`${ADMIN_API_URL}/api/admin/login`, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
+        headers: getAdminHeaders(),
         credentials: "include",
         body: JSON.stringify({ username, password }),
     });
@@ -21,8 +24,9 @@ export const loginAdmin = async (username, password) => {
 };
 
 export const getCurrentAdmin = async () => {
-    const response = await fetch(`${API_URL}/api/admin/me`, {
+    const response = await fetch(`${ADMIN_API_URL}/api/admin/me`, {
         method: "GET",
+        headers: getAdminHeaders(),
         credentials: "include",
     });
 
@@ -38,8 +42,9 @@ export const getCurrentAdmin = async () => {
 };
 
 export const logoutAdmin = async () => {
-    const response = await fetch(`${API_URL}/api/admin/logout`, {
+    const response = await fetch(`${ADMIN_API_URL}/api/admin/logout`, {
         method: "POST",
+        headers: getAdminHeaders(),
         credentials: "include",
     });
 

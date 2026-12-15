@@ -70,6 +70,26 @@ class PaymentControllerTest {
     class GetUserProfileApiTests {
 
         @Test
+        void shouldRequireSessionToReadProfile() throws Exception {
+            mockMvc.perform(get("/api/user/profile"))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(userRepository, paymentService);
+        }
+
+        @Test
+        void shouldRejectSessionForUnknownUser() throws Exception {
+            session.setAttribute("threads_user_id", "missing-user");
+
+            mockMvc.perform(get("/api/user/profile").session(session))
+                    .andExpect(status().isUnauthorized());
+
+            verify(userRepository).findByThreadsUserId("missing-user");
+            verifyNoMoreInteractions(userRepository);
+            verifyNoInteractions(paymentService);
+        }
+
+        @Test
         @DisplayName("TC-API-001: Lấy profile thành công khi chưa có gói VIP -> HTTP 200")
         void shouldReturnUserProfileWithoutVip() throws Exception {
             PaymentDto.UserProfileResponse responseDto = PaymentDto.UserProfileResponse.builder()
@@ -137,6 +157,16 @@ class PaymentControllerTest {
     @Nested
     @DisplayName("POST /api/payments/payos/create - Tạo thanh toán gói VIP")
     class CreatePaymentApiTests {
+
+        @Test
+        void shouldRequireSessionToCreatePayment() throws Exception {
+            mockMvc.perform(post("/api/payments/payos/create")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"vipPlanId\":1}"))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(userRepository, paymentService);
+        }
 
         @Test
         @DisplayName("TC-API-003: Tạo thanh toán thành công -> HTTP 200 và trả về checkoutUrl, qrCode")

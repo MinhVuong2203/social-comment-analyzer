@@ -27,6 +27,7 @@ import {
   MessageSquareWarning
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { logoutAdmin } from '../services/adminAuthService';
 import { 
   getAdminDashboardData, 
   getChartAnalysisStats,
@@ -262,10 +263,17 @@ export default function AdminDashboardPage() {
     loadChartData(chartTimeRange);
   }, [chartTimeRange]);
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('admin_auth');
-    localStorage.removeItem('admin_auth');
-    navigate('/admin/login');
+  const handleLogout = async () => {
+    try {
+      if (!await logoutAdmin()) {
+        throw new Error("Không thể đăng xuất khỏi phiên quản trị.");
+      }
+      sessionStorage.removeItem('admin_auth');
+      localStorage.removeItem('admin_auth');
+      navigate('/admin/login');
+    } catch (err) {
+      setError(err.message || "Không thể đăng xuất khỏi phiên quản trị.");
+    }
   };
 
   const hasActiveGlobalFilters = globalTimeRange !== 'ALL' || globalMemberSegment !== 'ALL';

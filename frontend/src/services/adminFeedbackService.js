@@ -1,11 +1,4 @@
-import { API_URL } from './authService';
-
-const getAdminHeaders = () => ({
-  'Content-Type': 'application/json',
-  'ngrok-skip-browser-warning': 'true',
-  'X-Admin-Auth': 'true',
-  'Authorization': 'Bearer admin',
-});
+import { ADMIN_API_URL, getAdminHeaders } from "./adminAuthService";
 
 async function parseError(res, fallback) {
   try {
@@ -21,7 +14,7 @@ export async function getAdminFeedbacks(status = 'ALL', keyword = '') {
   if (status && status !== 'ALL') params.set('status', status);
   if (keyword && keyword.trim()) params.set('keyword', keyword.trim());
 
-  const res = await fetch(`${API_URL}/api/admin/feedback?${params.toString()}`, {
+  const res = await fetch(`${ADMIN_API_URL}/api/admin/feedback?${params.toString()}`, {
     method: 'GET',
     credentials: 'include',
     headers: getAdminHeaders(),
@@ -34,7 +27,7 @@ export async function getAdminFeedbacks(status = 'ALL', keyword = '') {
 }
 
 export async function reviewAdminFeedback(id, payload) {
-  const res = await fetch(`${API_URL}/api/admin/feedback/${id}/review`, {
+  const res = await fetch(`${ADMIN_API_URL}/api/admin/feedback/${id}/review`, {
     method: 'PUT',
     credentials: 'include',
     headers: getAdminHeaders(),
@@ -49,7 +42,7 @@ export async function reviewAdminFeedback(id, payload) {
 
 export async function downloadFeedbackDataset(task = 'toxicity', format = 'csv') {
   const params = new URLSearchParams({ task, format });
-  const res = await fetch(`${API_URL}/api/admin/feedback/export?${params.toString()}`, {
+  const res = await fetch(`${ADMIN_API_URL}/api/admin/feedback/export?${params.toString()}`, {
     method: 'GET',
     credentials: 'include',
     headers: getAdminHeaders(),

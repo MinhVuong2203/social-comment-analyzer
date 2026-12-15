@@ -22,38 +22,7 @@ import java.util.NoSuchElementException;
 public class AdminFeedbackController {
 
     private final PredictionFeedbackService feedbackService;
-
-    private String validateAdminAndGetUsername(HttpServletRequest request, HttpSession session) {
-        if (session != null) {
-            boolean hasAdminSession = Boolean.TRUE.equals(session.getAttribute("admin_logged_in"))
-                    || session.getAttribute(AdminAuthController.ADMIN_SESSION_KEY) != null
-                    || session.getAttribute("ADMIN_USER") != null;
-            if (hasAdminSession) {
-                Object usernameObj = session.getAttribute("admin_username");
-                if (usernameObj instanceof String s && !s.isBlank()) {
-                    return s;
-                }
-                Object adminUser = session.getAttribute("ADMIN_USER");
-                if (adminUser instanceof String s && !s.isBlank()) {
-                    return s;
-                }
-                return "admin";
-            }
-        }
-
-        if (request != null) {
-            String authHeader = request.getHeader("X-Admin-Auth");
-            if (authHeader != null && !authHeader.isBlank()) {
-                return "admin";
-            }
-            String bearerHeader = request.getHeader("Authorization");
-            if (bearerHeader != null && !bearerHeader.isBlank()) {
-                return "admin";
-            }
-        }
-
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Yêu cầu quyền Quản trị viên");
-    }
+    private final AdminAccess adminAccess;
 
     @GetMapping
     public ResponseEntity<FeedbackDto.AdminFeedbackListResponse> getFeedbacks(
@@ -62,7 +31,7 @@ public class AdminFeedbackController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdminAndGetUsername(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(feedbackService.getAdminFeedbacks(status, keyword));
     }
 
@@ -73,7 +42,7 @@ public class AdminFeedbackController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        String adminUsername = validateAdminAndGetUsername(request, session);
+        String adminUsername = adminAccess.requireAdmin(request, session);
         try {
             FeedbackDto.FeedbackResponse updated = feedbackService.reviewFeedback(id, reviewRequest, adminUsername);
             return ResponseEntity.ok(updated);
@@ -91,7 +60,7 @@ public class AdminFeedbackController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdminAndGetUsername(request, session);
+        adminAccess.requireAdmin(request, session);
 
         if ("json".equalsIgnoreCase(format)) {
             byte[] data = feedbackService.exportApprovedJson();

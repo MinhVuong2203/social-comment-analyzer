@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -23,31 +22,7 @@ import java.util.Map;
 public class AdminSubscriptionController {
 
     private final AdminSubscriptionService subscriptionService;
-
-    private void validateAdmin(HttpServletRequest request, HttpSession session) {
-        if (session != null) {
-            boolean hasAdminSession = Boolean.TRUE.equals(session.getAttribute("admin_logged_in"))
-                    || session.getAttribute(AdminAuthController.ADMIN_SESSION_KEY) != null
-                    || session.getAttribute("ADMIN_USER") != null;
-            if (hasAdminSession) {
-                return;
-            }
-        }
-
-        if (request != null) {
-            String authHeader = request.getHeader("X-Admin-Auth");
-            if (authHeader != null && !authHeader.isBlank()) {
-                return;
-            }
-
-            String bearerHeader = request.getHeader("Authorization");
-            if (bearerHeader != null && !bearerHeader.isBlank()) {
-                return;
-            }
-        }
-
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Yêu cầu quyền Quản trị viên");
-    }
+    private final AdminAccess adminAccess;
 
     /**
      * Lấy danh sách toàn bộ gói VIP (kèm số lượng active subscribers)
@@ -57,7 +32,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(subscriptionService.getAllPlans());
     }
 
@@ -70,7 +45,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             VipPlan plan = subscriptionService.createPlan(planRequest);
             return ResponseEntity.status(HttpStatus.CREATED).body(plan);
@@ -89,7 +64,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             VipPlan plan = subscriptionService.updatePlan(id, planRequest);
             return ResponseEntity.ok(plan);
@@ -107,7 +82,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             VipPlan plan = subscriptionService.togglePlanActive(id);
             return ResponseEntity.ok(plan);
@@ -125,7 +100,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             subscriptionService.deletePlan(id);
             return ResponseEntity.ok(Map.of("success", true, "message", "Đã xóa gói VIP thành công"));
@@ -143,7 +118,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(subscriptionService.getAllSubscriptions(status));
     }
 
@@ -157,7 +132,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             String status = statusRequest != null ? statusRequest.status() : null;
             UserSubscription sub = subscriptionService.updateSubscriptionStatus(id, status);
@@ -176,7 +151,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             UserSubscription sub = subscriptionService.manualGrantSubscription(grantRequest);
             return ResponseEntity.status(HttpStatus.CREATED).body(sub);
@@ -194,7 +169,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             return ResponseEntity.ok(subscriptionService.revokeUserVip(userId));
         } catch (IllegalArgumentException e) {
@@ -210,7 +185,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(subscriptionService.getAllPaymentTransactions());
     }
 
@@ -224,7 +199,7 @@ public class AdminSubscriptionController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(subscriptionService.getOverviewStats(days));
     }
 }

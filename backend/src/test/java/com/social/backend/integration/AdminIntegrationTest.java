@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpSession;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,6 +30,10 @@ class AdminIntegrationTest extends BaseIntegrationTest {
     void shouldProtectAdminRoutesAndAuthenticateAdmin() throws Exception {
         mockMvc.perform(get("/api/admin/users"))
                 .andExpect(status().isUnauthorized());
+        VipPlan plan = vipPlanRepository.findAll().getFirst();
+        mockMvc.perform(delete("/api/admin/vip-plans/{id}", plan.getId()))
+                .andExpect(status().isUnauthorized());
+        assertTrue(vipPlanRepository.existsById(plan.getId()));
 
         MockHttpSession adminSession = new MockHttpSession();
 
@@ -46,6 +51,8 @@ class AdminIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.role").value("SUPER_ADMIN"));
 
         mockMvc.perform(get("/api/admin/users").session(adminSession))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/vip-plans").session(adminSession))
                 .andExpect(status().isOk());
     }
 

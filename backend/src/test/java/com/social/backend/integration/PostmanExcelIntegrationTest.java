@@ -368,7 +368,7 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
     }
 
     private void runNewman(Map<String, String> variables, boolean fullCollection) throws Exception {
-        Path collection = Path.of("..", "testing", "api", "SocialCommentAnalyzer.postman_collection.json")
+        Path collection = Path.of("..", "testing", "integration", "SocialCommentAnalyzer.postman_collection.json")
                 .toAbsolutePath().normalize();
         Path environment = Files.createTempFile("sca-postman-excel-", ".json");
         Path runCollection = collection;

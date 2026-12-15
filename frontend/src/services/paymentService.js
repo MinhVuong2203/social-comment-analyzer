@@ -1,5 +1,5 @@
 // Service thanh toán PayOS và thông tin cá nhân của người dùng
-const API_URL = import.meta.env.VITE_API_URL || "https://nonruinously-glariest-kyler.ngrok-free.dev";
+import { API_URL } from "./authService";
 
 export const getUserProfile = async () => {
   const response = await fetch(`${API_URL}/api/user/profile`, {
