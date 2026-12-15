@@ -25,3 +25,6 @@ testing/e2e-selenium/target/
 # JMeter / performance test
 jmeter.log
 testing/performance/results/
+
+# Postman local environment overrides containing real keys/cookies
+testing/api/*.local.postman_environment.json

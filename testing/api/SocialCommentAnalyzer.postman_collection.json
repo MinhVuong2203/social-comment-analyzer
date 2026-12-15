@@ -3716,6 +3716,22 @@
     },
     {
       "name": "K. AI Service truc tiep (FastAPI :8000)",
+      "description": "Lưu ý (BUG-006): Các request K3, K5, K6, K7, K8 và TC-AI-003/004/005/008 dùng {{aiApiKey}}. Biến aiApiKey trong file environment mẫu cố ý để trống để không commit secret lên Git — hãy điền AI_SERVICE_API_KEY vào Current value trong Postman (hoặc truyền --env-var aiApiKey=... khi chạy Newman) trước khi chạy.",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const usesKey = pm.request.headers.some(h => !h.disabled && String(h.key).toLowerCase() === 'x-api-key' && String(h.value).includes('{{aiApiKey}}'));",
+              "const keyVal = (pm.environment.get('aiApiKey') || pm.collectionVariables.get('aiApiKey') || '').trim();",
+              "if (usesKey && !keyVal) {",
+              "    console.warn('[BUG-006] Biến environment \"aiApiKey\" đang trống! Hãy điền AI_SERVICE_API_KEY vào Current value (xem testing/api/README.md), nếu không AI Service sẽ trả 401.');",
+              "}"
+            ]
+          }
+        }
+      ],
       "item": [
         {
           "name": "K1 GET /health",
