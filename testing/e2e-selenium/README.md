@@ -67,5 +67,6 @@ Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Pre-ch
 ```
 
 ## Xem báo cáo kết quả
+* Báo cáo tổng hợp dạng **HTML** (tự động tạo sau khi chạy các script `.cmd`, hoặc chạy riêng `.\generate-html-report.cmd` từ thư mục `testing\e2e-selenium\`): mở `testing\e2e-selenium\target\reports\surefire.html` bằng trình duyệt.
 * Kết quả từng file test lưu tại `testing\e2e-selenium\target\surefire-reports\*.txt`.
 * Chi tiết từng test case (XML) lưu tại `testing\e2e-selenium\target\surefire-reports\TEST-*.xml`.

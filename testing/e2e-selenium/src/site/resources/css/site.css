@@ -1,0 +1,24 @@
+/* Căn thẳng hàng tiêu đề và dữ liệu các bảng trong báo cáo Surefire HTML */
+table.table {
+    border-collapse: collapse;
+    border: 1px solid #dee2e6;
+}
+
+table.table th,
+table.table td {
+    text-align: left !important;
+    vertical-align: middle !important;
+    border: 1px solid #dee2e6;
+    padding: 8px 12px;
+}
+
+table.table th {
+    background-color: #f8f9fa;
+    font-weight: 600;
+}
+
+/* Giữ cột icon đầu bảng gọn gàng */
+table.table td:first-child:has(img),
+table.table th:first-child {
+    white-space: nowrap;
+}
