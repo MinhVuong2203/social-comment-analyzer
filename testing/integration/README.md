@@ -41,6 +41,29 @@ Get-ChildItem .\backend\target\surefire-reports -Filter 'com.social.backend.inte
     Select-String '^Tests run:'
 ```
 
+### Báo cáo JaCoCo cho Integration Test Backend
+
+Chạy từ thư mục gốc bằng profile `integration-coverage`. Bộ JUnit gọi API qua
+MockMvc, dùng H2 cho dữ liệu và WireMock cho Threads, AI Service và PayOS.
+
+```powershell
+Push-Location .\backend
+.\mvnw.cmd -P integration-coverage verify
+Pop-Location
+```
+
+Mỗi lượt chạy tạo hai báo cáo trong thư mục `reposting` từ cùng dữ liệu JaCoCo.
+
+| Báo cáo | Phạm vi đo |
+| --- | --- |
+| [Coverage API tích hợp](../../reposting/jacoco-integration-api/index.html) | Toàn bộ package `com.social.backend.controller`. Dùng báo cáo này để đối chiếu mục tiêu trên 90% số dòng tại tầng HTTP của các luồng OAuth, bài viết và phân tích, thống kê, PayOS, quản trị và health. |
+| [Coverage toàn backend](../../reposting/jacoco-integration/index.html) | Toàn bộ mã Java backend được JaCoCo báo cáo, gồm cả lớp nghiệp vụ và lớp kết nối dịch vụ. |
+
+Tính tỷ lệ số dòng đã chạy bằng `(Lines − Missed Lines) / Lines × 100`.
+Cột `Cov.` trong báo cáo HTML hiển thị tỷ lệ lệnh bytecode hoặc tỷ lệ nhánh.
+Mỗi thư mục báo cáo có thêm `jacoco.xml` và `jacoco.csv`. Kết quả pass/fail
+của từng lớp JUnit nằm trong `backend/target/failsafe-reports/`.
+
 ## 2. AI Service
 
 Các ca HTTP dùng FastAPI TestClient và mô hình giả lập. Tạo `.venv` một lần
