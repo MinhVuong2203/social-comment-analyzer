@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UserAuthUiTest extends BaseUiTest {
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Hiển thị trang đăng nhập User, nút Threads và link Admin")
     void shouldDisplayLoginPage() {
         openHashRoute("/login");
@@ -62,6 +63,7 @@ class UserAuthUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Chuyển hướng về /login khi chưa đăng nhập mà truy cập /overview, /analyze hoặc /dashboard")
     void shouldRedirectToLoginWhenUnauthenticated() {
         for (String route : new String[]{"/overview", "/analyze", "/dashboard"}) {
@@ -73,6 +75,7 @@ class UserAuthUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Hiển thị thông báo lỗi thân thiện khi OAuth Threads trả về ?error=access_denied")
     void shouldDisplayErrorWhenOAuthAccessDenied() {
         openHashRoute("/login?error=access_denied");

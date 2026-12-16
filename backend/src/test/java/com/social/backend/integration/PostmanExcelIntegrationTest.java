@@ -11,6 +11,7 @@ import com.social.backend.entity.User;
 import com.social.backend.repository.AdminRepository;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -46,7 +48,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
-        "server.error.include-message=always"
+        "server.error.include-message=always",
+        "app.frontend.url=http://localhost:5173",
+        "spring.datasource.url=jdbc:h2:mem:sca_postman;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password="
 })
 @Import(PostmanExcelIntegrationTest.SessionFixtureConfig.class)
 @EnabledIfSystemProperty(named = "postman.excel", matches = "true")
@@ -88,6 +95,8 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @DisabledIfSystemProperty(named = "postman.ci", matches = "true")
+    @DisabledIfSystemProperty(named = "postman.desktop", matches = "true")
     void runExcelCollectionWithSelectedAiService() throws Exception {
         boolean fullCollection = Boolean.getBoolean("postman.full");
         String aiUrl = System.getProperty("postman.ai.url", "http://127.0.0.1:8000").replaceFirst("/$", "");
@@ -115,34 +124,17 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
         assertTrue(userRepository.findByThreadsUserId(NEW).isEmpty());
         assertTrue(postRepository.findByThreadsPostId("excel_synced").isEmpty());
 
-        Map<String, String> variables = new LinkedHashMap<>(Map.ofEntries(
-                Map.entry("baseUrl", baseUrl()),
-                Map.entry("aiUrl", aiUrl),
-                Map.entry("aiApiKey", aiKey),
-                Map.entry("postId", "excel_saved"),
-                Map.entry("fixtureFrontendUrl", FRONTEND),
-                Map.entry("fixtureNewUserCode", "new_user"),
-                Map.entry("fixtureExistingUserCode", "existing_user"),
-                Map.entry("fixtureBlockedUserCode", "blocked_user"),
-                Map.entry("adminUser", ADMIN),
-                Map.entry("adminPass", PASSWORD),
-                Map.entry("fixtureAdminHeaderKey", ADMIN_HEADER_KEY)
-        ));
-        variables.put("offlineUserCookie", loginFixture("offline_user"));
+        Map<String, String> variables = prepareFixtureVariables(fullCollection);
+        variables.put("aiUrl", aiUrl);
+        variables.put("aiApiKey", aiKey);
         variables.put("userCookie", loginFixture("existing_setup"));
-        variables.put("blockedUserCookie", loginFixture("live_block_user"));
-        User blocked = userRepository.findByThreadsUserId(LOCKED_DURING_SESSION).orElseThrow();
-        setBlocked(blocked);
-        User adminTarget = fullCollection ? user("postman_admin_target", User.Role.USER) : blocked;
-        variables.put("userId", adminTarget.getId().toString());
         if (!fullCollection) {
             variables.put("adminCookie", fixtureSession("POST", "/api/admin/login", 200,
                     json(Map.of("username", REUSED_CASES_ADMIN, "password", PASSWORD))));
         }
-        variables.put("noTokenCookie", fixtureSession("POST", "/__postman/session-without-token", 204));
         variables.put("fixtureAnalyzedPostCount", fullCollection ? "2" : "1");
 
-        runNewman(variables, fullCollection);
+        runNewman(variables, fullCollection, REUSED_CASES);
 
         User created = userRepository.findByThreadsUserId(NEW).orElseThrow();
         assertEquals(User.UserStatus.ACTIVE, created.getStatus());
@@ -157,10 +149,32 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
         assertEquals(fullCollection ? 2 : 1,
                 analysisResultRepository.findByThreadsUserIdOrderByCreatedAtDesc(EXISTING).size());
 
-        User unlocked = userRepository.findById(adminTarget.getId()).orElseThrow();
+        User unlocked = userRepository.findById(Long.valueOf(variables.get("userId"))).orElseThrow();
         assertEquals(User.UserStatus.ACTIVE, unlocked.getStatus());
         assertNull(unlocked.getBlockedUntil());
         assertNull(unlocked.getBlockReason());
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "postman.desktop", matches = "true")
+    void serveFixtureForPostmanDesktop() throws Exception {
+        seedFixtures();
+        Map<String, String> variables = prepareFixtureVariables(false);
+        Path directory = Files.createDirectories(Path.of("target", "postman-desktop"));
+        Path environment = directory.resolve("Excel-API-Fixtures.postman_environment.json");
+        writeEnvironment(environment, "Social Comment Analyzer - Excel Fixtures Local", variables);
+        System.out.println("Postman Desktop fixture ready at " + baseUrl());
+        System.out.println("Import environment: " + environment.toAbsolutePath());
+        System.out.println("Run the Excel API fixture folder in Postman. Press Ctrl+C here when finished.");
+        new CountDownLatch(1).await();
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "postman.ci", matches = "true")
+    void runCiSmokeCollection() throws Exception {
+        stubAiHealth();
+        stubPositivePrediction();
+        runNewman(Map.of("baseUrl", baseUrl()), false, List.of("A1", "A2", "C5", "D1", "D4", "E1"));
     }
 
     private void seedFixtures() {
@@ -228,17 +242,25 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
 
         wireMockServer.stubFor(post(urlEqualTo("/predict")).withRequestBody(matchingJsonPath("$.text",
                 equalTo("excel_ai_unavailable"))).willReturn(aResponse().withStatus(503)));
-        String positiveComment = "sẽ mãi ủng hộ anh ❤ video hay quá";
-        wireMockServer.stubFor(post(urlEqualTo("/predict")).withRequestBody(matchingJsonPath("$.text",
-                equalTo(positiveComment))).willReturn(okJson(prediction(null, positiveComment, false))));
+        stubPositivePrediction();
         aiBatch("c1", "Bình luận rất tốt", "c2", "Đồ lừa đảo tệ hại", true);
         aiBatch("excel_analyze_one", "Bình luận tốt", "excel_analyze_two", "Bình luận tích cực", false);
     }
 
-    private void stubFullCollectionDependencies() {
+    private void stubPositivePrediction() {
+        String positiveComment = "sẽ mãi ủng hộ anh ❤ video hay quá";
+        wireMockServer.stubFor(post(urlEqualTo("/predict")).withRequestBody(matchingJsonPath("$.text",
+                equalTo(positiveComment))).willReturn(okJson(prediction(null, positiveComment, false))));
+    }
+
+    private void stubAiHealth() {
         wireMockServer.stubFor(get(urlEqualTo("/health")).willReturn(okJson("""
                 {"status":"healthy","models":{"toxicity":true,"hate_speech":true,"sentiment":true}}
                 """)));
+    }
+
+    private void stubFullCollectionDependencies() {
+        stubAiHealth();
         String toxicComment = "thằng này ngu như chó, cút đi";
         wireMockServer.stubFor(post(urlEqualTo("/predict"))
                 .withRequestBody(matchingJsonPath("$.text", equalTo(toxicComment)))
@@ -367,15 +389,42 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
         return "http://127.0.0.1:" + port;
     }
 
-    private void runNewman(Map<String, String> variables, boolean fullCollection) throws Exception {
+    private Map<String, String> prepareFixtureVariables(boolean fullCollection) throws Exception {
+        Map<String, String> variables = new LinkedHashMap<>(Map.ofEntries(
+                Map.entry("baseUrl", baseUrl()),
+                Map.entry("postId", "excel_saved"),
+                Map.entry("fixtureFrontendUrl", FRONTEND),
+                Map.entry("fixtureNewUserCode", "new_user"),
+                Map.entry("fixtureExistingUserCode", "existing_user"),
+                Map.entry("fixtureBlockedUserCode", "blocked_user"),
+                Map.entry("adminUser", ADMIN),
+                Map.entry("adminPass", PASSWORD),
+                Map.entry("fixtureAdminHeaderKey", ADMIN_HEADER_KEY)
+        ));
+        variables.put("offlineUserCookie", loginFixture("offline_user"));
+        variables.put("blockedUserCookie", loginFixture("live_block_user"));
+        User blocked = userRepository.findByThreadsUserId(LOCKED_DURING_SESSION).orElseThrow();
+        setBlocked(blocked);
+        User adminTarget = fullCollection ? user("postman_admin_target", User.Role.USER) : blocked;
+        variables.put("userId", adminTarget.getId().toString());
+        variables.put("noTokenCookie", fixtureSession("POST", "/__postman/session-without-token", 204));
+        return variables;
+    }
+
+    private void writeEnvironment(Path environment, String name, Map<String, String> variables) throws Exception {
+        var values = variables.entrySet().stream().map(entry -> Map.of(
+                "key", entry.getKey(), "value", entry.getValue(), "enabled", true)).toList();
+        jackson2Mapper.writeValue(environment.toFile(), Map.of(
+                "name", name, "_postman_variable_scope", "environment", "values", values));
+    }
+
+    private void runNewman(Map<String, String> variables, boolean fullCollection, List<String> caseIds) throws Exception {
         Path collection = Path.of("..", "testing", "integration", "SocialCommentAnalyzer.postman_collection.json")
                 .toAbsolutePath().normalize();
         Path environment = Files.createTempFile("sca-postman-excel-", ".json");
         Path runCollection = collection;
         try {
-            var values = variables.entrySet().stream().map(entry -> Map.of(
-                    "key", entry.getKey(), "value", entry.getValue(), "enabled", true)).toList();
-            jackson2Mapper.writeValue(environment.toFile(), Map.of("name", "Excel fixtures", "values", values));
+            writeEnvironment(environment, "Excel fixtures", variables);
 
             var collectionJson = jackson2Mapper.readTree(collection.toFile());
             if (fullCollection) {
@@ -400,12 +449,14 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
                         }
                     }
                 }
-                for (String caseId : REUSED_CASES) {
+                for (String caseId : caseIds) {
                     String name = originalNames.get(caseId);
                     assertNotNull(name, "Thiếu ca Postman gốc: " + caseId);
                     args.addAll(List.of("--folder", name));
                 }
-                args.addAll(List.of("--folder", "Excel API - Dữ liệu fixture"));
+                if (!Boolean.getBoolean("postman.ci")) {
+                    args.addAll(List.of("--folder", "Excel API - Dữ liệu fixture"));
+                }
             }
             if (System.getProperty("os.name").startsWith("Windows")) {
                 args.addAll(0, List.of("cmd.exe", "/d", "/c"));

@@ -70,3 +70,11 @@ Phù hợp khi cần chạy đầy đủ cả **Admin**, **AI Report**, **Pre-ch
 * Báo cáo tổng hợp dạng **HTML** (tự động tạo sau khi chạy các script `.cmd`, hoặc chạy riêng `.\generate-html-report.cmd` từ thư mục `testing\e2e-selenium\`): mở `testing\e2e-selenium\target\reports\surefire.html` bằng trình duyệt.
 * Kết quả từng file test lưu tại `testing\e2e-selenium\target\surefire-reports\*.txt`.
 * Chi tiết từng test case (XML) lưu tại `testing\e2e-selenium\target\surefire-reports\TEST-*.xml`.
+
+## Chạy trên GitHub Actions
+
+Job **UI smoke (Selenium)** dùng Chrome headless để thực thi các ca gắn
+`@Tag("ci-ui")`. Các ca này kiểm tra giao diện đăng nhập, xác thực biểu mẫu,
+thông báo lỗi OAuth và chuyển hướng của khách. Runner tải bản frontend do
+job build tạo rồi phục vụ trên loopback cùng với phản hồi phiên khách mô phỏng.
+Xem kết quả Selenium trong artifact `ui-smoke-results`.

@@ -1,0 +1,114 @@
+{
+  "public/content-threads-precheck.js": {
+    "no-empty": 1,
+    "no-unused-vars": 2
+  },
+  "src/components/comments/ExplainModal.jsx": {
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/components/comments/FeedbackModal.jsx": {
+    "react-hooks/set-state-in-effect": 1,
+    "react-refresh/only-export-components": 1
+  },
+  "src/components/comments/ReplyCard.jsx": {
+    "no-useless-assignment": 1,
+    "react-refresh/only-export-components": 4
+  },
+  "src/components/common/AiGuideModal.jsx": {
+    "no-unused-vars": 3
+  },
+  "src/components/common/Toast.jsx": {
+    "no-unused-vars": 2
+  },
+  "src/components/layout/Header.jsx": {
+    "no-unused-vars": 1
+  },
+  "src/components/overview/ExportReportModal.jsx": {
+    "no-unused-vars": 3
+  },
+  "src/components/overview/OverviewSkeleton.jsx": {
+    "no-unused-vars": 1
+  },
+  "src/components/overview/ThreadInfoCard.jsx": {
+    "react-hooks/purity": 1
+  },
+  "src/context/AuthContext.jsx": {
+    "react-refresh/only-export-components": 1
+  },
+  "src/context/ToastContext.jsx": {
+    "no-unused-vars": 1,
+    "react-refresh/only-export-components": 1
+  },
+  "src/hooks/useVipStatus.js": {
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/pages/AdminDashboardPage.jsx": {
+    "no-unused-vars": 2,
+    "no-useless-assignment": 4,
+    "react-hooks/immutability": 1,
+    "react-hooks/set-state-in-effect": 2
+  },
+  "src/pages/AdminFeedbackPage.jsx": {
+    "no-unused-vars": 1,
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/pages/AdminLoginPage.jsx": {
+    "no-unused-vars": 1
+  },
+  "src/pages/AdminSubscriptionsPage.jsx": {
+    "no-unused-vars": 9,
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/pages/AdminUsersPage.jsx": {
+    "no-unused-vars": 3,
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/pages/CommentsPage.jsx": {
+    "no-undef": 1,
+    "no-useless-assignment": 3,
+    "react-hooks/set-state-in-effect": 2,
+    "react-refresh/only-export-components": 2
+  },
+  "src/pages/HomePage.jsx": {
+    "no-unused-vars": 1
+  },
+  "src/pages/OverviewPage.jsx": {
+    "no-unused-vars": 1,
+    "react-hooks/set-state-in-effect": 1
+  },
+  "src/pages/PreCheckPage.jsx": {
+    "no-empty": 2,
+    "no-undef": 6,
+    "no-unused-vars": 1,
+    "react-hooks/purity": 1
+  },
+  "src/pages/ProfilePage.jsx": {
+    "no-unused-vars": 1,
+    "react-hooks/immutability": 1,
+    "react-hooks/set-state-in-effect": 2
+  },
+  "src/pages/SettingsPage.jsx": {
+    "no-unused-vars": 1,
+    "react-hooks/immutability": 1
+  },
+  "src/services/adminDashboardService.js": {
+    "no-useless-assignment": 2
+  },
+  "src/services/adminSubscriptionService.js": {
+    "no-unused-vars": 4
+  },
+  "src/services/apiService.js": {
+    "no-empty": 5,
+    "no-unused-vars": 6
+  },
+  "src/services/settingsService.js": {
+    "no-empty": 2,
+    "no-unused-vars": 3
+  },
+  "src/utils/reportExporter.test.js": {
+    "no-undef": 2
+  },
+  "src/utils/textMetrics.test.js": {
+    "no-undef": 2
+  }
+}

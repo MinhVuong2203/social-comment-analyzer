@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PreCheckUiTest extends BaseUiTest {
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Chuyển hướng về /login khi truy cập /pre-check mà chưa đăng nhập")
     void shouldRedirectToLoginWhenUnauthenticated() {
         openHashRoute("/pre-check");

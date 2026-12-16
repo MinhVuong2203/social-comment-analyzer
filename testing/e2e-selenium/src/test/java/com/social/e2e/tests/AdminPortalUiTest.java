@@ -3,6 +3,7 @@ package com.social.e2e.tests;
 import com.social.e2e.base.BaseUiTest;
 import com.social.e2e.pages.AdminLoginPage;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.chrome.ChromeDriver;
 
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdminPortalUiTest extends BaseUiTest {
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Hiển thị đầy đủ thành phần form đăng nhập Admin tại /#/admin/login")
     void shouldDisplayAdminLoginForm() {
         openHashRoute("/admin/login");
@@ -24,6 +26,7 @@ class AdminPortalUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Hiển thị cảnh báo khi bỏ trống tên đăng nhập")
     void shouldShowErrorWhenUsernameIsEmpty() {
         openHashRoute("/admin/login");
@@ -36,6 +39,7 @@ class AdminPortalUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Hiển thị cảnh báo khi bỏ trống cả tên đăng nhập và mật khẩu")
     void shouldShowErrorWhenAllFieldsAreEmpty() {
         openHashRoute("/admin/login");
@@ -48,6 +52,7 @@ class AdminPortalUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Bật/tắt ẩn hiện mật khẩu bằng nút con mắt trên trang Admin Login")
     void shouldTogglePasswordVisibility() {
         openHashRoute("/admin/login");
@@ -108,6 +113,7 @@ class AdminPortalUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("ci-ui")
     @DisplayName("Chuyển về trang đăng nhập User từ liên kết quay lại trên Admin Login")
     void shouldNavigateBackToUserLoginPage() {
         openHashRoute("/admin/login");

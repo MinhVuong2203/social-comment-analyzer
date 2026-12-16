@@ -29,9 +29,10 @@ def run_all_tests():
 
     print("=" * 70)
     print(f"Tổng số test: {result.testsRun}")
-    print(f"Thành công:   {result.testsRun - len(result.failures) - len(result.errors)}")
+    print(f"Thành công:   {result.testsRun - len(result.failures) - len(result.errors) - len(result.skipped)}")
     print(f"Thất bại:     {len(result.failures)}")
     print(f"Lỗi:          {len(result.errors)}")
+    print(f"Bỏ qua:       {len(result.skipped)}")
     print("=" * 70)
 
     return 0 if result.wasSuccessful() else 1

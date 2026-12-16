@@ -409,12 +409,44 @@ Frontend tích hợp sẵn `frontend/public/manifest.json` (`manifest_version: 3
   ```bash
   cd frontend
   npm run build
+  npm test
   npm run lint
   ```
 
 ### GitHub Actions (`.github/workflows/cicd.yml`)
-- Khi push/PR vào `main` hoặc `develop`: tự động chạy test Backend (Java 25), kiểm tra build Frontend (`npm run build`, lint hiện để `continue-on-error: true`), và kiểm tra compile Python (`python -m compileall -q app`).
-- Khi push tag `v*` (vd: `v1.0.0`): tự động build và push 3 Docker image lên Docker Hub (`<DOCKERHUB_USERNAME>/sca-frontend`, `sca-backend`, `sca-ai-service`).
+
+CI chạy khi push lên `main`, `develop` hoặc `feature/testing`, khi tạo hoặc cập
+nhật pull request vào `main` hoặc `develop`, và khi push tag `v*`. Có thể chạy
+thủ công từ **Actions → CI/CD → Run workflow**.
+
+Job **Detect affected components** chọn các job kiểm thử cần chạy dựa trên
+đường dẫn đã thay đổi. Tag phát hành, lượt chạy thủ công và thay đổi trong
+`.github/` chạy đủ các job. Job Gitleaks kiểm tra tệp được Git theo dõi trong
+mỗi lượt chạy. **CI gate** tổng hợp các kết quả và chặn phát hành khi một job
+bắt buộc thất bại hoặc bị bỏ qua.
+
+| Thành phần | Kiểm tra trong CI |
+| --- | --- |
+| Frontend | Build bằng Node.js 24, chạy unit test và chặn lỗi ESLint vượt số lỗi đã ghi nhận theo từng tệp và quy tắc. Số lỗi hiện có nằm trong `frontend/scripts/lint-baseline.json`. |
+| Backend | Job unit test và job integration chạy riêng trên JDK 25. CI yêu cầu JaCoCo bao phủ trên 90% số dòng ở tầng API (`com.social.backend.controller`). Artifact có cả báo cáo tầng API và báo cáo toàn backend. |
+| API smoke | Newman chạy sáu request cơ bản với H2 và AI mô phỏng. |
+| UI smoke | Selenium headless chạy các ca giao diện gắn tag `ci-ui` trên bản frontend đã build và phản hồi phiên khách mô phỏng tại loopback. |
+| AI Service | Kiểm tra cú pháp và chạy bộ test Python 3.12 với PyTorch CPU. Bộ test dùng mô hình nhỏ cục bộ và dữ liệu mô phỏng. |
+
+Tải báo cáo từ mục **Artifacts** của từng lượt chạy. Kết quả nằm trong
+`backend-unit-results`, `backend-integration-coverage`, `api-smoke-results`,
+`ui-smoke-results` và `ai-test-results`. Bộ Selenium cần phiên Threads,
+collection Postman đầy đủ và các kịch bản JMeter có hướng dẫn chạy riêng trong
+`testing/`.
+
+Khi push tag `v*`, **CI gate** phải thành công trước khi Docker Hub nhận
+image `sca-frontend`, `sca-backend` và `sca-ai-service` với tag phiên bản và
+`latest`. Cấu hình secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` và biến
+`VITE_API_URL` trong mục **Settings → Secrets and variables → Actions**.
+
+Railway triển khai từ nhánh GitHub đã liên kết. Để mỗi lượt triển khai chờ
+kiểm thử hoàn tất, bật **Wait for CI** trong cài đặt service Railway và chọn
+nhánh có trigger push trong workflow. [Hướng dẫn Railway](https://docs.railway.com/deployments/github-autodeploys#wait-for-ci)
 
 ---
 
