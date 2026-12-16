@@ -1,6 +1,7 @@
 package com.social.e2e.pages;
 
 import org.openqa.selenium.By;
+import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
@@ -49,7 +50,18 @@ public class LoginPage {
     }
 
     public void closeOAuthErrorAlert() {
-        wait.until(ExpectedConditions.elementToBeClickable(closeOauthErrorButton)).click();
+        wait.until(browser -> {
+            var button = ExpectedConditions.elementToBeClickable(closeOauthErrorButton).apply(browser);
+            if (button == null) {
+                return false;
+            }
+            try {
+                button.click();
+                return true;
+            } catch (ElementClickInterceptedException intercepted) {
+                return false;
+            }
+        });
         wait.until(ExpectedConditions.invisibilityOfElementLocated(oauthErrorAlert));
     }
 
