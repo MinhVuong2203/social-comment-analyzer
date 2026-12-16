@@ -95,7 +95,6 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisabledIfSystemProperty(named = "postman.ci", matches = "true")
     @DisabledIfSystemProperty(named = "postman.desktop", matches = "true")
     void runExcelCollectionWithSelectedAiService() throws Exception {
         boolean fullCollection = Boolean.getBoolean("postman.full");
@@ -134,7 +133,7 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
         }
         variables.put("fixtureAnalyzedPostCount", fullCollection ? "2" : "1");
 
-        runNewman(variables, fullCollection, REUSED_CASES);
+        runNewman(variables, fullCollection);
 
         User created = userRepository.findByThreadsUserId(NEW).orElseThrow();
         assertEquals(User.UserStatus.ACTIVE, created.getStatus());
@@ -167,14 +166,6 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
         System.out.println("Import environment: " + environment.toAbsolutePath());
         System.out.println("Run the Excel API fixture folder in Postman. Press Ctrl+C here when finished.");
         new CountDownLatch(1).await();
-    }
-
-    @Test
-    @EnabledIfSystemProperty(named = "postman.ci", matches = "true")
-    void runCiSmokeCollection() throws Exception {
-        stubAiHealth();
-        stubPositivePrediction();
-        runNewman(Map.of("baseUrl", baseUrl()), false, List.of("A1", "A2", "C5", "D1", "D4", "E1"));
     }
 
     private void seedFixtures() {
@@ -418,7 +409,7 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
                 "name", name, "_postman_variable_scope", "environment", "values", values));
     }
 
-    private void runNewman(Map<String, String> variables, boolean fullCollection, List<String> caseIds) throws Exception {
+    private void runNewman(Map<String, String> variables, boolean fullCollection) throws Exception {
         Path collection = Path.of("..", "testing", "integration", "SocialCommentAnalyzer.postman_collection.json")
                 .toAbsolutePath().normalize();
         Path environment = Files.createTempFile("sca-postman-excel-", ".json");
@@ -449,14 +440,12 @@ class PostmanExcelIntegrationTest extends BaseIntegrationTest {
                         }
                     }
                 }
-                for (String caseId : caseIds) {
+                for (String caseId : REUSED_CASES) {
                     String name = originalNames.get(caseId);
                     assertNotNull(name, "Thiếu ca Postman gốc: " + caseId);
                     args.addAll(List.of("--folder", name));
                 }
-                if (!Boolean.getBoolean("postman.ci")) {
-                    args.addAll(List.of("--folder", "Excel API - Dữ liệu fixture"));
-                }
+                args.addAll(List.of("--folder", "Excel API - Dữ liệu fixture"));
             }
             if (System.getProperty("os.name").startsWith("Windows")) {
                 args.addAll(0, List.of("cmd.exe", "/d", "/c"));

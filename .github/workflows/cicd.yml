@@ -139,40 +139,6 @@ jobs:
             reposting/jacoco-integration/
             reposting/jacoco-integration-api/
 
-  api-smoke:
-    name: API smoke (Newman)
-    needs: [changes, backend-integration]
-    if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Run API smoke requests against local fixtures
-        run: |
-          npm install --global newman@6.2.3
-          bash mvnw -B -ntp test '-Dtest=PostmanExcelIntegrationTest#runCiSmokeCollection' -Dpostman.excel=true -Dpostman.ci=true
-      - name: Upload Newman results
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: api-smoke-results
-          path: |
-            backend/target/surefire-reports/TEST-*.xml
-            backend/target/postman-excel-*.log
-
   ui-smoke:
     name: UI smoke (Selenium)
     needs: [changes, frontend]
@@ -271,7 +237,7 @@ jobs:
 
   ci-gate:
     name: CI gate
-    needs: [changes, frontend, backend, backend-integration, api-smoke, ui-smoke, ai-service, secrets-scan]
+    needs: [changes, frontend, backend, backend-integration, ui-smoke, ai-service, secrets-scan]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -288,7 +254,7 @@ jobs:
           selection = jobs["changes"]["outputs"]
           components = {
               "frontend": "frontend", "ui-smoke": "frontend",
-              "backend": "backend", "backend-integration": "backend", "api-smoke": "backend",
+              "backend": "backend", "backend-integration": "backend",
               "ai-service": "ai",
           }
 

@@ -429,13 +429,12 @@ bắt buộc thất bại hoặc bị bỏ qua.
 | --- | --- |
 | Frontend | Build bằng Node.js 24, chạy unit test và chặn lỗi ESLint vượt số lỗi đã ghi nhận theo từng tệp và quy tắc. Số lỗi hiện có nằm trong `frontend/scripts/lint-baseline.json`. |
 | Backend | Job unit test và job integration chạy riêng trên JDK 25. CI yêu cầu JaCoCo bao phủ trên 90% số dòng ở tầng API (`com.social.backend.controller`). Artifact có cả báo cáo tầng API và báo cáo toàn backend. |
-| API smoke | Newman chạy sáu request cơ bản với H2 và AI mô phỏng. |
 | UI smoke | Selenium headless chạy các ca giao diện gắn tag `ci-ui` trên bản frontend đã build và phản hồi phiên khách mô phỏng tại loopback. |
 | AI Service | Kiểm tra cú pháp và chạy bộ test Python 3.12 với PyTorch CPU. Bộ test dùng mô hình nhỏ cục bộ và dữ liệu mô phỏng. |
 
 Tải báo cáo từ mục **Artifacts** của từng lượt chạy. Kết quả nằm trong
-`backend-unit-results`, `backend-integration-coverage`, `api-smoke-results`,
-`ui-smoke-results` và `ai-test-results`. Bộ Selenium cần phiên Threads,
+`backend-unit-results`, `backend-integration-coverage`, `ui-smoke-results`
+và `ai-test-results`. Bộ Selenium cần phiên Threads,
 collection Postman đầy đủ và các kịch bản JMeter có hướng dẫn chạy riêng trong
 `testing/`.
 
