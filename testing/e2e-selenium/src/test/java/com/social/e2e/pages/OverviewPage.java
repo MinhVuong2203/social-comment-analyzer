@@ -26,7 +26,9 @@ public class OverviewPage {
     private final By sentimentSection = By.xpath("//*[contains(normalize-space(), 'Phân loại Sentiment')]");
     private final By toxicitySection = By.xpath("//*[contains(normalize-space(), 'Mức độ Độc hại')]");
     private final By toxicityLevelItems = By.cssSelector(".tc-level-item");
-    private final By scanButton = By.xpath("//button[contains(normalize-space(), 'Quét & Phân tích')]");
+    // Locate by class, not text: the label changes to "Hết lượt phân tích hôm nay" / "Đang phân tích..."
+    // when the free quota is used up or a scan is running (see ThreadInfoCard.jsx).
+    private final By scanButton = By.cssSelector("button.tic-scan-btn");
 
     public OverviewPage(WebDriver driver, WebDriverWait wait) {
         this.driver = driver;
@@ -60,6 +62,11 @@ public class OverviewPage {
 
     public boolean isScanButtonVisible() {
         return wait.until(ExpectedConditions.visibilityOfElementLocated(scanButton)).isDisplayed();
+    }
+
+    /** False when the button is disabled, e.g. the free daily analysis quota is exhausted. */
+    public boolean isScanButtonEnabled() {
+        return wait.until(ExpectedConditions.visibilityOfElementLocated(scanButton)).isEnabled();
     }
 
     public void clickScanButton() {
