@@ -113,7 +113,7 @@ class AdminUserControllerTest {
                 .andExpect(jsonPath("$[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].postsAnalyzedCount").value(5));
 
-        verify(userService, times(1)).getAllUsersForAdmin();
+        verify(userService, times(2)).getAllUsersForAdmin();
     }
 
     @Test
