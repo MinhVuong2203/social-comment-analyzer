@@ -737,7 +737,26 @@ export default function AdminUsersPage() {
                       <span>
                         Trạng thái:{' '}
                         {isBlocked ? (
-                          <span className="text-[#ffb4ab] font-medium">Đang bị khóa</span>
+                          <span className="relative inline-block group">
+                            <span
+                              data-testid="blocked-status-badge"
+                              title={`Thời hạn: ${u.blockedUntil ? formatDateTime(u.blockedUntil) : 'Khóa vĩnh viễn'}${u.blockReason ? ` | Lý do: ${u.blockReason}` : ''}`}
+                              className="text-[#ffb4ab] font-medium cursor-help underline decoration-dotted"
+                            >
+                              Đang bị khóa
+                            </span>
+                            <span
+                              data-testid="blocked-status-tooltip"
+                              className="hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-56 rounded-lg bg-[#121221] border border-[#ffb4ab]/40 p-2 text-[10px] text-[#e2e2eb] shadow-xl pointer-events-none"
+                            >
+                              <span className="block font-semibold text-[#ffb4ab]">
+                                Thời hạn: {u.blockedUntil ? formatDateTime(u.blockedUntil) : 'Khóa vĩnh viễn'}
+                              </span>
+                              <span className="block text-[#cbd5e1] mt-0.5 break-words">
+                                Lý do: {u.blockReason || 'Không có ghi chú'}
+                              </span>
+                            </span>
+                          </span>
                         ) : (
                           <span className="text-[#4edea3] font-medium">Hoạt động</span>
                         )}

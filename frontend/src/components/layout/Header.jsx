@@ -8,6 +8,7 @@ import './Header.css';
 const TABS = [
   { id: 'overview', label: 'Tổng quan', path: '/overview' },
   { id: 'comments', label: 'Bình luận', path: '/comments' },
+  { id: 'pre-check', label: 'Kiểm tra bài viết', path: '/pre-check' },
   // { id: 'ai-analysis',label: 'AI Analysis',  path: '/ai-analysis' },
   { id: 'statistics', label: 'Thống kê', path: '/statistics' },
   { id: 'profile', label: 'Cá nhân & VIP', path: '/profile' },

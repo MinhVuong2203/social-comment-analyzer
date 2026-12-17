@@ -4,6 +4,7 @@ import com.social.e2e.base.BaseUiTest;
 import com.social.e2e.pages.ProfilePage;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,7 +14,6 @@ class ProfileVipUiTest extends BaseUiTest {
     @Test
     @DisplayName("Chuyển hướng về /login khi truy cập /profile mà chưa đăng nhập")
     void shouldRedirectToLoginWhenUnauthenticated() {
-        Assumptions.assumeFalse(isAuthenticatedSession(), "Bỏ qua khi đã có phiên đăng nhập");
         openHashRoute("/profile");
 
         waitForUrlContains("/login");
@@ -22,6 +22,7 @@ class ProfileVipUiTest extends BaseUiTest {
     }
 
     @Test
+    @Tag("user-auth")
     @DisplayName("[Đã đăng nhập] Hiển thị trang Cá Nhân & danh sách Gói VIP")
     void shouldDisplayProfileAndVipPlansWhenAuthenticated() {
         Assumptions.assumeTrue(isAuthenticatedSession(), "Cần -DdebuggerAddress hoặc -DsessionCookie để chạy test đã đăng nhập");

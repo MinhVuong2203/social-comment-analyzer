@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 
+import java.time.LocalDateTime;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,6 +20,56 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @DisplayName("Integration Test - Threads OAuth & Session (Luồng B)")
 class ThreadsOAuthIntegrationTest extends BaseIntegrationTest {
+
+    @Test
+    void shouldRedirectToThreadsAndHandleDeniedOrMissingAuthorization() throws Exception {
+        mockMvc.perform(get("/auth/threads"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", containsString("https://threads.net/oauth/authorize?")))
+                .andExpect(header().string("Location", containsString("response_type=code")));
+        mockMvc.perform(get("/auth/threads/callback").param("error", "access_denied"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", containsString("error=access_denied")));
+        mockMvc.perform(get("/auth/threads/callback"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", containsString("error=no_code")));
+        wireMockServer.verify(0, postRequestedFor(urlEqualTo("/oauth/access_token")));
+    }
+
+    @Test
+    void shouldRedirectToLoginWhenThreadsCannotExchangeTheCode() throws Exception {
+        wireMockServer.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/oauth/access_token"))
+                .willReturn(aResponse().withStatus(503)));
+        mockMvc.perform(get("/auth/threads/callback").param("code", "fixture_code"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", containsString("error=oauth_failed")));
+        assertEquals(0, userRepository.count());
+    }
+
+    @Test
+    void shouldInvalidateActiveSessionWhenAccountIsBlocked() throws Exception {
+        userRepository.save(User.builder().threadsUserId("blocked_session").username("blocked_session")
+                .status(User.UserStatus.BLOCKED).blockedUntil(LocalDateTime.now().plusDays(1))
+                .blockReason("Fixture moderation").build());
+        MockHttpSession session = createUserSession("blocked_session", "");
+
+        mockMvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.authenticated").value(false))
+                .andExpect(jsonPath("$.blockedUntil").isNotEmpty())
+                .andExpect(jsonPath("$.blockReason").value("Fixture moderation"));
+        assertTrue(session.isInvalid());
+    }
+
+    @Test
+    void shouldUnlockAccountWhenBlockHasExpired() throws Exception {
+        User user = userRepository.save(User.builder().threadsUserId("expired_block").username("expired_block")
+                .status(User.UserStatus.BLOCKED).blockedUntil(LocalDateTime.now().minusDays(1)).build());
+        mockMvc.perform(get("/api/auth/me").session(createUserSession("expired_block", "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        assertEquals(User.UserStatus.ACTIVE, userRepository.findById(user.getId()).orElseThrow().getStatus());
+    }
 
     @Test
     @DisplayName("IT-AUTH-001: Đăng nhập lần đầu tạo mới User vào DB và thiết lập Session")

@@ -12,16 +12,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -30,6 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Unit Tests - AdminController (User Management APIs)")
 class AdminUserControllerTest {
+
+    private static final String INTERNAL_API_KEY = "postman-test-internal-admin";
 
     private MockMvc mockMvc;
 
@@ -41,6 +48,9 @@ class AdminUserControllerTest {
 
     @Mock
     private AdminAuditLogService auditLogService;
+
+    @Spy
+    private AdminAccess adminAccess = new AdminAccess(INTERNAL_API_KEY);
 
     @InjectMocks
     private AdminController adminController;
@@ -121,12 +131,28 @@ class AdminUserControllerTest {
         when(userService.getAllUsersForAdmin()).thenReturn(List.of(sampleSummary));
 
         mockMvc.perform(get("/api/admin/users")
-                        .header("X-Admin-Auth", "secret_admin_token"))
+                        .header("X-Admin-Auth", INTERNAL_API_KEY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0].username").value("john_doe"));
 
         verify(userService, times(1)).getAllUsersForAdmin();
+    }
+
+    @Test
+    void adminAccessRejectsUnverifiedCredentials() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-Admin-Auth", "different-test-key");
+
+        ResponseStatusException invalidKey = assertThrows(ResponseStatusException.class,
+                () -> adminAccess.requireAdmin(request, null));
+        assertEquals(401, invalidKey.getStatusCode().value());
+
+        request.removeHeader("X-Admin-Auth");
+        request.addHeader("Authorization", "Bearer fixture-token");
+        ResponseStatusException unsupportedCredential = assertThrows(ResponseStatusException.class,
+                () -> adminAccess.requireAdmin(request, null));
+        assertEquals(401, unsupportedCredential.getStatusCode().value());
     }
 
     @Test
@@ -210,7 +236,7 @@ class AdminUserControllerTest {
     }
 
     @Test
-    @DisplayName("ID-068: Khóa tài khoản thất bại khi user ID không tồn tại (400 Bad Request)")
+    @DisplayName("ID-068 / H9: Khóa tài khoản thất bại khi user ID không tồn tại (400 Bad Request kèm message)")
     void testLockUser_NotFound() throws Exception {
         when(userService.lockUser(eq(999L), anyString(), any()))
                 .thenThrow(new IllegalArgumentException("Không tìm thấy người dùng với ID: 999"));
@@ -221,9 +247,28 @@ class AdminUserControllerTest {
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Không tìm thấy người dùng với ID: 999"));
 
         verify(userService, times(1)).lockUser(eq(999L), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("H7: Khóa tài khoản thất bại khi duration không hợp lệ (400 Bad Request kèm message)")
+    void testLockUser_InvalidDuration() throws Exception {
+        when(userService.lockUser(eq(1L), eq("2_DAYS"), isNull()))
+                .thenThrow(new IllegalArgumentException("Thời hạn khóa không hợp lệ: 2_DAYS"));
+
+        AdminDto.UserLockRequest request = new AdminDto.UserLockRequest("2_DAYS", null);
+
+        mockMvc.perform(post("/api/admin/users/1/lock")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Thời hạn khóa không hợp lệ: 2_DAYS"));
+
+        verify(userService, times(1)).lockUser(1L, "2_DAYS", null);
     }
 
     @Test

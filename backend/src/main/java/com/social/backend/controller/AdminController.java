@@ -24,6 +24,7 @@ public class AdminController {
     private final UserService userService;
     private final AnalysisService analysisService;
     private final AdminAuditLogService auditLogService;
+    private final AdminAccess adminAccess;
 
     @Value("${admin.username:admin}")
     private String configuredAdminUsername;
@@ -31,10 +32,12 @@ public class AdminController {
     @Value("${admin.password:admin123}")
     private String configuredAdminPassword;
 
-    public AdminController(UserService userService, AnalysisService analysisService, AdminAuditLogService auditLogService) {
+    public AdminController(UserService userService, AnalysisService analysisService,
+                           AdminAuditLogService auditLogService, AdminAccess adminAccess) {
         this.userService = userService;
         this.analysisService = analysisService;
         this.auditLogService = auditLogService;
+        this.adminAccess = adminAccess;
     }
 
     /**
@@ -89,7 +92,7 @@ public class AdminController {
      */
     @GetMapping("/auth/me")
     public ResponseEntity<Map<String, Object>> getAdminMe(HttpServletRequest request, HttpSession session) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
 
         String username = session != null ? (String) session.getAttribute("admin_username") : null;
         Object role = session != null ? session.getAttribute("admin_role") : null;
@@ -107,7 +110,7 @@ public class AdminController {
      */
     @GetMapping("/users")
     public ResponseEntity<List<AdminDto.UserSummary>> getAdminUsers(HttpServletRequest request, HttpSession session) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return ResponseEntity.ok(userService.getAllUsersForAdmin());
     }
 
@@ -117,7 +120,7 @@ public class AdminController {
      */
     @GetMapping("/users/{id}")
     public ResponseEntity<User> getUserById(@PathVariable Long id, HttpServletRequest request, HttpSession session) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         return userService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
@@ -133,7 +136,7 @@ public class AdminController {
             HttpServletRequest request,
             HttpSession session
     ) {
-        validateAdmin(request, session);
+        adminAccess.requireAdmin(request, session);
         try {
             return ResponseEntity.ok(userService.getUserActivityDrilldown(id));
         } catch (IllegalArgumentException e) {
@@ -146,13 +149,13 @@ public class AdminController {
      * POST /api/admin/users/{id}/lock
      */
     @PostMapping("/users/{id}/lock")
-    public ResponseEntity<User> lockUser(
+    public ResponseEntity<?> lockUser(
             @PathVariable Long id,
             @RequestBody(required = false) AdminDto.UserLockRequest request,
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         String duration = (request != null) ? request.duration() : "PERMANENT";
         String reason = (request != null) ? request.reason() : null;
 
@@ -162,7 +165,7 @@ public class AdminController {
                     ? (String) session.getAttribute("admin_username") : "admin";
             String target = updated.getUsername() != null ? updated.getUsername() : String.valueOf(updated.getId());
 
-            String durationLabel = switch (duration != null ? duration : "PERMANENT") {
+            String durationLabel = switch (duration != null ? duration.trim().toUpperCase() : "PERMANENT") {
                 case "1_DAY" -> "1 ngày";
                 case "7_DAYS" -> "7 ngày";
                 case "30_DAYS" -> "30 ngày";
@@ -175,7 +178,7 @@ public class AdminController {
                     "Khóa tài khoản @" + target + " (Thời hạn: " + durationLabel + reasonText + ")");
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 
@@ -184,12 +187,12 @@ public class AdminController {
      * POST /api/admin/users/{id}/unlock
      */
     @PostMapping("/users/{id}/unlock")
-    public ResponseEntity<User> unlockUser(
+    public ResponseEntity<?> unlockUser(
             @PathVariable Long id,
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         try {
             User updated = userService.unlockUser(id);
             String adminUser = session != null && session.getAttribute("admin_username") != null 
@@ -199,7 +202,7 @@ public class AdminController {
                     "Mở khóa tài khoản @" + target);
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 
@@ -208,22 +211,22 @@ public class AdminController {
      * PATCH /api/admin/users/{id}/status
      */
     @PatchMapping("/users/{id}/status")
-    public ResponseEntity<User> updateUserStatus(
+    public ResponseEntity<?> updateUserStatus(
             @PathVariable Long id,
             @RequestBody AdminDto.StatusUpdateRequest request,
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         if (request == null || request.status() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu trạng thái cập nhật (ACTIVE/BLOCKED)");
+            return ResponseEntity.badRequest().body(Map.of("message", "Thiếu trạng thái cập nhật (ACTIVE/BLOCKED)"));
         }
 
         try {
             User updated = userService.updateUserStatus(id, request.status());
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
 
@@ -237,7 +240,7 @@ public class AdminController {
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         return ResponseEntity.ok(analysisService.getAdminStatistics(days));
     }
 
@@ -251,7 +254,7 @@ public class AdminController {
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         return ResponseEntity.ok(analysisService.getTopToxicPosts(limit));
     }
 
@@ -265,7 +268,7 @@ public class AdminController {
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         return ResponseEntity.ok(auditLogService.getRecentLogs(limit));
     }
 
@@ -279,31 +282,7 @@ public class AdminController {
             HttpServletRequest httpRequest,
             HttpSession session
     ) {
-        validateAdmin(httpRequest, session);
+        adminAccess.requireAdmin(httpRequest, session);
         return ResponseEntity.ok(analysisService.getAiHealthStatus(Boolean.TRUE.equals(testInfer)));
-    }
-
-    private void validateAdmin(HttpServletRequest request, HttpSession session) {
-        if (session != null) {
-            boolean hasAdminSession = Boolean.TRUE.equals(session.getAttribute("admin_logged_in"))
-                    || session.getAttribute("ADMIN_USER") != null;
-            if (hasAdminSession) {
-                return;
-            }
-        }
-
-        if (request != null) {
-            String authHeader = request.getHeader("X-Admin-Auth");
-            if (authHeader != null && !authHeader.isBlank()) {
-                return;
-            }
-
-            String bearerHeader = request.getHeader("Authorization");
-            if (bearerHeader != null && !bearerHeader.isBlank()) {
-                return;
-            }
-        }
-
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Yêu cầu quyền Quản trị viên");
     }
 }

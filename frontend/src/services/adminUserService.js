@@ -1,16 +1,7 @@
-const API_URL = import.meta.env.VITE_API_URL || "https://provider-egging-stratus.ngrok-free.dev";
-
-const getAdminHeaders = () => {
-  return {
-    "Content-Type": "application/json",
-    "ngrok-skip-browser-warning": "true",
-    "X-Admin-Auth": "true",
-    "Authorization": "Bearer admin",
-  };
-};
+import { ADMIN_API_URL, getAdminHeaders } from "./adminAuthService";
 
 export const getAdminUsers = async () => {
-  const response = await fetch(`${API_URL}/api/admin/users`, {
+  const response = await fetch(`${ADMIN_API_URL}/api/admin/users`, {
     method: "GET",
     credentials: "include",
     headers: getAdminHeaders(),
@@ -25,7 +16,7 @@ export const getAdminUsers = async () => {
 };
 
 export const lockUser = async (userId, duration, reason = "") => {
-  const response = await fetch(`${API_URL}/api/admin/users/${userId}/lock`, {
+  const response = await fetch(`${ADMIN_API_URL}/api/admin/users/${userId}/lock`, {
     method: "POST",
     credentials: "include",
     headers: getAdminHeaders(),
@@ -41,7 +32,7 @@ export const lockUser = async (userId, duration, reason = "") => {
 };
 
 export const unlockUser = async (userId) => {
-  const response = await fetch(`${API_URL}/api/admin/users/${userId}/unlock`, {
+  const response = await fetch(`${ADMIN_API_URL}/api/admin/users/${userId}/unlock`, {
     method: "POST",
     credentials: "include",
     headers: getAdminHeaders(),
@@ -56,7 +47,7 @@ export const unlockUser = async (userId) => {
 };
 
 export const getUserActivity = async (userId) => {
-  const response = await fetch(`${API_URL}/api/admin/users/${userId}/activity`, {
+  const response = await fetch(`${ADMIN_API_URL}/api/admin/users/${userId}/activity`, {
     method: "GET",
     credentials: "include",
     headers: getAdminHeaders(),

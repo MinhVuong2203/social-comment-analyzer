@@ -22,6 +22,12 @@ testing/*.tsv
 testing/Test_viewpoint_updated.xlsx
 testing/e2e-selenium/target/
 
+# Báo cáo JaCoCo sinh khi chạy integration test
+/reposting/
+
 # JMeter / performance test
 jmeter.log
 testing/performance/results/
+
+# Postman local environment overrides containing real keys/cookies
+testing/api/*.local.postman_environment.json

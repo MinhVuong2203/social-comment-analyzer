@@ -1,24 +1,5 @@
 // Service tổng hợp dữ liệu Admin Dashboard
-const API_URL = import.meta.env.VITE_API_URL || "https://provider-egging-stratus.ngrok-free.dev";
-
-const getAdminHeaders = () => {
-  const headers = {
-    "Content-Type": "application/json",
-    "ngrok-skip-browser-warning": "true",
-    "X-Admin-Auth": "true",
-    "Authorization": "Bearer admin",
-  };
-  try {
-    const adminAuth = sessionStorage.getItem("admin_auth") || localStorage.getItem("admin_auth");
-    if (adminAuth) {
-      headers["X-Admin-Auth"] = "true";
-      headers["Authorization"] = "Bearer admin";
-    }
-  } catch (e) {
-    // Ignore storage errors
-  }
-  return headers;
-};
+import { ADMIN_API_URL, getAdminHeaders } from "./adminAuthService";
 
 // Định dạng số rút gọn (ví dụ 1420 -> 1.4K, 184200 -> 184.2K)
 export const formatCompactNumber = (num) => {
@@ -99,8 +80,8 @@ export const getChartAnalysisStats = async (days = null) => {
   };
   try {
     const url = (days !== null && days !== undefined)
-      ? `${API_URL}/api/admin/statistics?days=${days}`
-      : `${API_URL}/api/admin/statistics`;
+      ? `${ADMIN_API_URL}/api/admin/statistics?days=${days}`
+      : `${ADMIN_API_URL}/api/admin/statistics`;
     const res = await fetch(url, fetchOptions);
     if (!res.ok) return null;
     const stats = await res.json();
@@ -143,7 +124,7 @@ export const getToxicPostsAlerts = async (limit = 3) => {
     headers,
   };
   try {
-    const res = await fetch(`${API_URL}/api/admin/toxic-posts-alerts?limit=${limit}`, fetchOptions);
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/toxic-posts-alerts?limit=${limit}`, fetchOptions);
     if (!res.ok) return [];
     return await res.json();
   } catch (err) {
@@ -162,7 +143,7 @@ export const getAiHealthStatus = async (testInfer = false) => {
     headers,
   };
   try {
-    const res = await fetch(`${API_URL}/api/admin/ai-health?testInfer=${testInfer}`, fetchOptions);
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/ai-health?testInfer=${testInfer}`, fetchOptions);
     if (res.ok) {
       return await res.json();
     }
@@ -202,7 +183,7 @@ export const getAdminAuditLogs = async (limit = 5) => {
     headers,
   };
   try {
-    const res = await fetch(`${API_URL}/api/admin/audit-logs?limit=${limit}`, fetchOptions);
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/audit-logs?limit=${limit}`, fetchOptions);
     if (!res.ok) return [];
     return await res.json();
   } catch (err) {
@@ -279,8 +260,8 @@ export const exportUsersAndRevenueToCSV = async () => {
 
   try {
     const [usersRes, subsRes] = await Promise.all([
-      fetch(`${API_URL}/api/admin/users`, fetchOptions),
-      fetch(`${API_URL}/api/admin/subscriptions`, fetchOptions),
+      fetch(`${ADMIN_API_URL}/api/admin/users`, fetchOptions),
+      fetch(`${ADMIN_API_URL}/api/admin/subscriptions`, fetchOptions),
     ]);
 
     const users = usersRes.ok ? await usersRes.json() : [];
@@ -398,7 +379,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
   const daysParam = (days !== null && days !== undefined) ? `?days=${days}` : "";
 
   // 1. Fetch hệ thống (user count, lượt comment phân tích)
-  const statsPromise = fetch(`${API_URL}/api/admin/statistics${daysParam}`, fetchOptions)
+  const statsPromise = fetch(`${ADMIN_API_URL}/api/admin/statistics${daysParam}`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : null))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/statistics:", err.message);
@@ -406,7 +387,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 2. Fetch gói đăng ký & doanh thu
-  const subStatsPromise = fetch(`${API_URL}/api/admin/subscriptions/stats${daysParam}`, fetchOptions)
+  const subStatsPromise = fetch(`${ADMIN_API_URL}/api/admin/subscriptions/stats${daysParam}`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : null))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/subscriptions/stats:", err.message);
@@ -414,7 +395,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 3. Fetch danh sách gói VIP
-  const plansPromise = fetch(`${API_URL}/api/admin/vip-plans`, fetchOptions)
+  const plansPromise = fetch(`${ADMIN_API_URL}/api/admin/vip-plans`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : []))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/vip-plans:", err.message);
@@ -422,7 +403,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 4. Fetch danh sách users để lấy danh sách mới đăng ký
-  const usersPromise = fetch(`${API_URL}/api/admin/users`, fetchOptions)
+  const usersPromise = fetch(`${ADMIN_API_URL}/api/admin/users`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : []))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/users:", err.message);
@@ -430,7 +411,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 5. Fetch subscriptions gần nhất (để biết gói của từng user nếu có)
-  const subsPromise = fetch(`${API_URL}/api/admin/subscriptions`, fetchOptions)
+  const subsPromise = fetch(`${ADMIN_API_URL}/api/admin/subscriptions`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : []))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/subscriptions:", err.message);
@@ -438,7 +419,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 6. Fetch danh sách bài viết nóng có lượng bình luận độc hại cao (Top 3)
-  const toxicPostsPromise = fetch(`${API_URL}/api/admin/toxic-posts-alerts?limit=3`, fetchOptions)
+  const toxicPostsPromise = fetch(`${ADMIN_API_URL}/api/admin/toxic-posts-alerts?limit=3`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : []))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/toxic-posts-alerts:", err.message);
@@ -446,7 +427,7 @@ export const getAdminDashboardData = async ({ days = null } = {}) => {
     });
 
   // 7. Fetch danh sách nhật ký hoạt động quản trị gần nhất
-  const auditLogsPromise = fetch(`${API_URL}/api/admin/audit-logs?limit=5`, fetchOptions)
+  const auditLogsPromise = fetch(`${ADMIN_API_URL}/api/admin/audit-logs?limit=5`, fetchOptions)
     .then(async (res) => (res.ok ? await res.json() : []))
     .catch((err) => {
       console.warn("Lỗi lấy /api/admin/audit-logs:", err.message);
