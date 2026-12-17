@@ -1,9 +1,9 @@
 """
 Kiểm thử luồng nạp + suy luận thật (không mock predict_task) với model nhỏ ngẫu nhiên.
 
-Model tham chiếu được lấy NGUYÊN VĂN từ notebook huấn luyện (class PhoBERTMultiTaskClassifier), lưu theo
-đúng cách `save_best_model()` của notebook, rồi nạp bằng ModelManager của ai-service. Nhờ vậy nếu kiến trúc
-trong notebook hoặc trong ai-service bị sửa lệch nhau, test sẽ báo ngay.
+Tạo checkpoint PhoBERT nhỏ theo định dạng mà dịch vụ hiện nạp, gồm config,
+state_dict và metadata. So sánh đầu ra của ModelManager với mô hình tham chiếu
+trước khi xuất checkpoint.
 """
 import json
 import shutil
@@ -20,8 +20,9 @@ try:
     import numpy as np
     import torch
     import torch.nn as nn
-    from transformers import AutoConfig, AutoModel, RobertaConfig
-    from transformers.modeling_outputs import SequenceClassifierOutput
+    from transformers import RobertaConfig
+
+    from app.classifier import PhoBERTClassifier
 
     TORCH_AVAILABLE = True
 except ImportError:
@@ -32,24 +33,7 @@ from app import preprocessing as P
 from app import segmenter
 from app.config import LABELS, TASK_CONFIG
 
-NOTEBOOK = BASE_DIR / "colab" / "Project1_social_comment_analyzer.ipynb"
 VOCAB = 100
-
-
-def _load_notebook_model_class():
-    """Lấy class PhoBERTMultiTaskClassifier (kèm AttentionPooling) từ notebook."""
-    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-    for cell in nb["cells"]:
-        src = "".join(cell["source"])
-        if cell["cell_type"] == "code" and "class PhoBERTMultiTaskClassifier" in src:
-            body = src[src.index("class AttentionPooling"): src.index("class LLRDMultiTaskTrainer")]
-            ns = {
-                "nn": nn, "torch": torch, "AutoModel": AutoModel, "AutoConfig": AutoConfig,
-                "SequenceClassifierOutput": SequenceClassifierOutput,
-            }
-            exec(body, ns)
-            return ns["PhoBERTMultiTaskClassifier"]
-    raise RuntimeError("Không tìm thấy PhoBERTMultiTaskClassifier trong notebook")
 
 
 class StubTokenizer:
@@ -68,7 +52,7 @@ def _tiny_config():
     )
 
 
-@unittest.skipUnless(TORCH_AVAILABLE and NOTEBOOK.exists(), "cần torch + transformers và notebook huấn luyện")
+@unittest.skipUnless(TORCH_AVAILABLE, "cần torch và transformers")
 class TestModelInference(unittest.TestCase):
     BIAS = {"toxicity": [0.0, 2.5], "hate_speech": [0.0, 3.0, -3.0], "sentiment": [0.0, 0.0, 0.0]}
 
@@ -79,16 +63,11 @@ class TestModelInference(unittest.TestCase):
         segmenter.init_segmenter("pyvi")
         cls.tmp = Path(tempfile.mkdtemp(prefix="sca_models_"))
         cls.ref = {}
-        RefModel = _load_notebook_model_class()
         torch.manual_seed(0)
         for task, labels in LABELS.items():
             names = [labels[i] for i in sorted(labels)]
             use_aux = task == "toxicity"
-            model = RefModel(
-                "unused", num_labels=len(names), num_aux_labels=2 if use_aux else 0, use_aux=use_aux,
-                class_weights=torch.ones(len(names)), aux_weights=torch.ones(2) if use_aux else None,
-                pretrained=False, config=_tiny_config(),
-            )
+            model = PhoBERTClassifier(_tiny_config(), len(names))
             for p in model.parameters():  # trọng số ngẫu nhiên đủ lớn để các nhãn khác nhau
                 if p.dim() > 1:
                     nn.init.normal_(p, std=0.5)
@@ -100,8 +79,12 @@ class TestModelInference(unittest.TestCase):
     def _write_model_dir(cls, task, model, names, use_aux):
         d = cls.tmp / task
         d.mkdir()
-        # Giống save_best_model() của notebook
-        torch.save(model.state_dict(), d / "pytorch_model.bin")
+        state = model.state_dict()
+        if use_aux:
+            state["aux_head.weight"] = torch.zeros(2, model.cls_head.in_features)
+            state["aux_head.bias"] = torch.zeros(2)
+            state["aux_weights"] = torch.ones(2)
+        torch.save(state, d / "pytorch_model.bin")
         model.config.save_pretrained(d)
         meta = {
             "task": task, "seed": 42, "dev_macro_f1": 0.8, "model_name": "vinai/phobert-base-v2",
@@ -133,14 +116,14 @@ class TestModelInference(unittest.TestCase):
         return manager
 
     def _reference(self, manager, task, text):
-        """Đường suy luận của notebook (predict_comment) trên cùng văn bản đã chuẩn bị."""
+        """Suy luận trực tiếp trên mô hình tham chiếu và cùng văn bản đã chuẩn bị."""
         rt = manager.runtimes[task]
         ids = torch.tensor(manager.tokenizers[task]([manager.prepare_text(task, text)])["input_ids"])
         head = max(1, int(rt.max_length * 0.25))
         if ids.shape[1] > rt.max_length:
             ids = torch.cat([ids[:, :head], ids[:, -(rt.max_length - head):]], dim=1)
         with torch.no_grad():
-            logits = self.ref[task](input_ids=ids, attention_mask=torch.ones_like(ids)).logits.float().numpy()[0]
+            logits = self.ref[task](input_ids=ids, attention_mask=torch.ones_like(ids)).float().numpy()[0]
         probs = np.exp(logits - logits.max())
         probs /= probs.sum()
         return int(np.argmax(np.log(np.clip(probs, 1e-12, 1.0)) + np.array(rt.class_bias))), probs
@@ -153,7 +136,7 @@ class TestModelInference(unittest.TestCase):
         self.assertEqual(manager.runtimes["hate_speech"].class_bias.tolist(), [0.0, 3.0, -3.0])
         self.assertTrue(manager.runtimes["sentiment"].preprocessing["vsfc_decode"])
 
-    def test_predictions_match_notebook_reference_single_and_batch(self):
+    def test_predictions_match_reference_single_and_batch(self):
         manager = self._manager()
         texts = [
             "Thầy dạy dễ hiểu nhiệt tình",

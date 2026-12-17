@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "lint:ci": "node scripts/check-lint.mjs",
+    "test": "node --test src/utils/reportExporter.test.js src/utils/textMetrics.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,16 +1,5 @@
 // Service quản lý Gói VIP và Hội viên dành cho Admin
-const API_URL = import.meta.env.VITE_API_URL || "https://provider-egging-stratus.ngrok-free.dev";
-
-// Trích xuất header xác thực admin từ storage để hỗ trợ cross-origin ngrok không bị rớt session cookie
-const getAdminHeaders = () => {
-  const headers = {
-    "Content-Type": "application/json",
-    "ngrok-skip-browser-warning": "true",
-    "X-Admin-Auth": "true",
-    "Authorization": "Bearer admin",
-  };
-  return headers;
-};
+import { ADMIN_API_URL, getAdminHeaders } from "./adminAuthService";
 
 // Fallback dữ liệu chuẩn khớp 100% với SQL Schema Database
 const INITIAL_MOCK_PLANS = [
@@ -177,7 +166,7 @@ function setStored(key, val) {
 // 1. Lấy danh sách gói VIP
 export const getVipPlans = async () => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/vip-plans`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/vip-plans`, {
       method: "GET",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -198,7 +187,7 @@ export const getVipPlans = async () => {
 // 2. Thêm mới gói VIP
 export const createVipPlan = async (planData) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/vip-plans`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/vip-plans`, {
       method: "POST",
       headers: getAdminHeaders(),
       credentials: "include",
@@ -242,7 +231,7 @@ export const createVipPlan = async (planData) => {
 // 3. Cập nhật gói VIP
 export const updateVipPlan = async (id, planData) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/vip-plans/${id}`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/vip-plans/${id}`, {
       method: "PUT",
       headers: getAdminHeaders(),
       credentials: "include",
@@ -283,7 +272,7 @@ export const updateVipPlan = async (id, planData) => {
 // 4. Bật / Tắt kích hoạt gói
 export const toggleVipPlanActive = async (id) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/vip-plans/${id}/toggle-active`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/vip-plans/${id}/toggle-active`, {
       method: "PATCH",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -309,7 +298,7 @@ export const toggleVipPlanActive = async (id) => {
 // 5. Xóa gói VIP
 export const deleteVipPlan = async (id) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/vip-plans/${id}`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/vip-plans/${id}`, {
       method: "DELETE",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -335,7 +324,7 @@ export const deleteVipPlan = async (id) => {
 export const getUserSubscriptions = async (status) => {
   try {
     const query = status ? `?status=${encodeURIComponent(status)}` : "";
-    const res = await fetch(`${API_URL}/api/admin/subscriptions${query}`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions${query}`, {
       method: "GET",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -359,7 +348,7 @@ export const getUserSubscriptions = async (status) => {
 // 7. Cập nhật trạng thái đăng ký VIP
 export const updateSubscriptionStatus = async (id, status) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/subscriptions/${id}/status`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions/${id}/status`, {
       method: "PATCH",
       headers: getAdminHeaders(),
       credentials: "include",
@@ -392,7 +381,7 @@ export const updateSubscriptionStatus = async (id, status) => {
 // 8. Cấp VIP thủ công
 export const manualGrantSubscription = async ({ userId, vipPlanId, customDurationDays, username }) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/subscriptions/manual-grant`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions/manual-grant`, {
       method: "POST",
       headers: getAdminHeaders(),
       credentials: "include",
@@ -445,7 +434,7 @@ export const manualGrantSubscription = async ({ userId, vipPlanId, customDuratio
 // 8b. Thu hồi VIP trực tiếp của người dùng
 export const revokeUserVip = async (userId) => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/subscriptions/revoke/${userId}`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions/revoke/${userId}`, {
       method: "POST",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -480,7 +469,7 @@ export const revokeUserVip = async (userId) => {
 // 9. Lịch sử giao dịch thanh toán VIP
 export const getPaymentTransactions = async () => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/subscriptions/payments`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions/payments`, {
       method: "GET",
       headers: getAdminHeaders(),
       credentials: "include"
@@ -497,7 +486,7 @@ export const getPaymentTransactions = async () => {
 // 10. Thống kê tổng quan
 export const getSubscriptionStats = async () => {
   try {
-    const res = await fetch(`${API_URL}/api/admin/subscriptions/stats`, {
+    const res = await fetch(`${ADMIN_API_URL}/api/admin/subscriptions/stats`, {
       method: "GET",
       headers: getAdminHeaders(),
       credentials: "include"

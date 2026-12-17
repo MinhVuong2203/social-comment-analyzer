@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
@@ -29,27 +28,12 @@ public class PaymentController {
      * Helper lấy thông tin người dùng từ Session
      */
     private User getAuthenticatedUser(HttpSession session) {
-        if (session != null) {
-            Object threadsUserId = session.getAttribute("threads_user_id");
-            if (threadsUserId != null) {
-                Optional<User> uOpt = userRepository.findByThreadsUserId(threadsUserId.toString());
-                if (uOpt.isPresent()) {
-                    return uOpt.get();
-                }
-            }
+        Object sessionUserId = session == null ? null : session.getAttribute("threads_user_id");
+        if (!(sessionUserId instanceof String threadsUserId) || threadsUserId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
         }
-
-        // Hỗ trợ môi trường demo / dev nếu chưa kết nối Threads OAuth
-        return userRepository.findAll().stream().findFirst().orElseGet(() -> {
-            User demoUser = User.builder()
-                    .threadsUserId("demo_user_1")
-                    .username("demo_user")
-                    .name("Người Dùng Thử")
-                    .role(User.Role.USER)
-                    .status(User.UserStatus.ACTIVE)
-                    .build();
-            return userRepository.save(demoUser);
-        });
+        return userRepository.findByThreadsUserId(threadsUserId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ"));
     }
 
     /**
@@ -71,8 +55,8 @@ public class PaymentController {
             @RequestBody PaymentDto.CreatePaymentRequest request,
             HttpSession session
     ) {
+        User user = getAuthenticatedUser(session);
         try {
-            User user = getAuthenticatedUser(session);
             PaymentDto.CreatePaymentResponse response = paymentService.createPayment(user, request);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException | IllegalStateException e) {

@@ -58,6 +58,8 @@ class OverviewUiTest extends BaseUiTest {
 
         OverviewPage overviewPage = new OverviewPage(driver, wait);
         assertTrue(overviewPage.isScanButtonVisible(), "Scan & Analyze button should be visible");
+        Assumptions.assumeTrue(overviewPage.isScanButtonEnabled(),
+                "Tài khoản đã hết lượt phân tích hôm nay (Free: 3 lượt/ngày) - dùng tài khoản VIP/ADMIN hoặc chờ reset quota");
         overviewPage.clickScanButton();
         overviewPage.waitForToastToDisappear();
         assertTrue(overviewPage.isLoaded(), "Overview summary should remain visible after analysis");
